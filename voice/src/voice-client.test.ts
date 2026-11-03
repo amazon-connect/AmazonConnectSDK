@@ -425,35 +425,6 @@ describe("VoiceClient", () => {
         );
       });
 
-      test("unsubscribes with correct topic key and no parameter", () => {
-        const handler = jest.fn();
-
-        sut.offCanResumeParticipantChanged(handler);
-
-        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
-          {
-            key: VoiceTopicKeys.CanResumeParticipantChanged,
-            parameter: undefined,
-          },
-          handler,
-        );
-      });
-
-      test("unsubscribes with correct topic key and participantId parameter", () => {
-        const handler = jest.fn();
-        const participantId = "test-connection-id";
-
-        sut.offCanResumeParticipantChanged(handler, participantId);
-
-        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
-          {
-            key: VoiceTopicKeys.CanResumeParticipantChanged,
-            parameter: participantId,
-          },
-          handler,
-        );
-      });
-
       test("unsubscribes with correct topic key and contactId parameter", () => {
         const handler = jest.fn();
         const contactId = "test-contact-id";
@@ -691,6 +662,68 @@ describe("VoiceClient", () => {
           {
             key: VoiceTopicKeys.CanResumeSelfChanged,
             parameter: contactId,
+          },
+          handler,
+        );
+      });
+    });
+
+    describe("onCanResumeParticipantChanged", () => {
+      test("subscribes with correct topic key and no parameter", () => {
+        const handler = jest.fn();
+
+        sut.onCanResumeParticipantChanged(handler);
+
+        expect(moduleProxyMock.subscribe).toHaveBeenCalledWith(
+          {
+            key: VoiceTopicKeys.CanResumeParticipantChanged,
+            parameter: undefined,
+          },
+          handler,
+        );
+      });
+
+      test("subscribes with correct topic key and participantId parameter", () => {
+        const handler = jest.fn();
+        const participantId = "test-participant-id";
+
+        sut.onCanResumeParticipantChanged(handler, participantId);
+
+        expect(moduleProxyMock.subscribe).toHaveBeenCalledWith(
+          {
+            key: VoiceTopicKeys.CanResumeParticipantChanged,
+            parameter: participantId,
+          },
+          handler,
+        );
+      });
+    });
+
+    describe("offCanResumeParticipantChanged", () => {
+      test("unsubscribes with correct topic key and no parameter", () => {
+        const handler = jest.fn();
+
+        sut.offCanResumeParticipantChanged(handler);
+
+        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
+          {
+            key: VoiceTopicKeys.CanResumeParticipantChanged,
+            parameter: undefined,
+          },
+          handler,
+        );
+      });
+
+      test("unsubscribes with correct topic key and participantId parameter", () => {
+        const handler = jest.fn();
+        const participantId = "test-participant-id";
+
+        sut.offCanResumeParticipantChanged(handler, participantId);
+
+        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
+          {
+            key: VoiceTopicKeys.CanResumeParticipantChanged,
+            parameter: participantId,
           },
           handler,
         );

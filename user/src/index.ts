@@ -1,3 +1,4 @@
+export { Locales } from "./locales";
 export { userNamespace } from "./namespace";
 export { UserRoutes } from "./routes";
 export { SettingsClient } from "./settings-client";

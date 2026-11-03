@@ -1,5 +1,15 @@
 # CHANGELOG.md
 
+## 1.0.15
+### Added
+- Added `getNetworkType` to `@amazon-connect/user` `UserClient`, returning the current user's network type (`"DUAL_STACK"` or `"IPV4"`)
+- Added `getAllContactAttributes` to `@amazon-connect/contact` `ContactClient`, returning every attribute on a contact as plain string values
+- Added `getContactAttribute` and `getContactAttributes` to `@amazon-connect/contact` `ContactClient`, returning contact attribute values as plain strings
+
+### Updated
+- Updated `@amazon-connect/file`: `FileClient.getAttachedFileUrl` accepts an optional `contentDisposition` (`"INLINE"` or `"ATTACHMENT"`) to choose whether the returned url renders the file in the browser or downloads it
+- Updated `@amazon-connect/contact`: `ContactClient.getAttribute` now returns `AttributeDetail` (`{ name, value }`) instead of `string`, to match the value actually being returned. `getAttribute` is deprecated: use `getContactAttribute`, which returns the attribute value as a `string`.
+
 ## 1.0.14
 ### Added
 - Initial release of `@amazon-connect/contact-ui`, providing contact-scoped UI action interceptors built on the extensibility framework
@@ -9,6 +19,7 @@
 - Initial release of `@amazon-connect/extensibility`, providing the generic extensibility framework and interceptor API of the Amazon Connect SDK
 
 ## 1.0.12
+
 ### Added
 - Initial release of `@amazon-connect/app-manager-agent`, providing the ability to integrate contact-scoped AWS-managed applications with Amazon Connect Streams
 - Initial release of `@amazon-connect/ai-agents`, providing the ability to interact with Connect Assistant functionality

@@ -3,7 +3,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-argument */
-import { ConnectLogger, UpstreamMessage } from "@amazon-connect/core";
+import {
+  ConnectLogger,
+  RequestTimeoutOverrideMessage,
+  UpstreamMessage,
+} from "@amazon-connect/core";
 import { MockedClass, MockedObject } from "jest-mock";
 import { mock } from "jest-mock-extended";
 
@@ -291,6 +295,22 @@ describe("RegionalProxy", () => {
 
       expect(mockRelayToGlobalResiliencyProxy).toHaveBeenCalledWith(
         errorMessage,
+      );
+    });
+
+    test("should relay request timeout override messages to global resiliency proxy", () => {
+      const overrideMessage: RequestTimeoutOverrideMessage = {
+        type: "requestTimeoutOverride",
+        namespace: "test-namespace",
+        command: "test-command",
+        requestId: "test-id",
+        overrideTimeoutMs: 60000,
+      };
+
+      sut["handleMessageFromSubject"](overrideMessage);
+
+      expect(mockRelayToGlobalResiliencyProxy).toHaveBeenCalledWith(
+        overrideMessage,
       );
     });
 

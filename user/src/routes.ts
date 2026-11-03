@@ -5,4 +5,5 @@ export enum UserRoutes {
   getUserArn = "getUserArn",
   getInstanceId = "getInstanceId",
   setVisualMode = "setVisualMode",
+  getNetworkType = "getNetworkType",
 }

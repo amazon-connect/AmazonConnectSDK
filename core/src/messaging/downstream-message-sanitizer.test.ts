@@ -10,6 +10,7 @@ import {
   AcknowledgeMessage,
   ErrorMessage,
   PublishMessage,
+  RequestTimeoutOverrideMessage,
   ResponseMessage,
 } from "./messages";
 
@@ -34,6 +35,20 @@ describe("sanitizeDownstreamMessage", () => {
     const message = mock<ChildConnectionCloseMessage>({
       type: "childConnectionClose",
     });
+
+    const result = sanitizeDownstreamMessage(message);
+
+    expect(result).toEqual(message);
+  });
+
+  test("should not modify a RequestTimeoutOverrideMessage", () => {
+    const message: RequestTimeoutOverrideMessage = {
+      type: "requestTimeoutOverride",
+      namespace: "test-namespace",
+      command: "test-command",
+      requestId: "abc-123",
+      overrideTimeoutMs: 60000,
+    };
 
     const result = sanitizeDownstreamMessage(message);
 

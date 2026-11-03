@@ -5,17 +5,19 @@ import { RequestMessage, ResponseMessage } from "../messaging";
 import { formatClientTimeoutError } from "./client-timeout-error";
 import {
   createRequestHandler,
+  RequestControl,
   ResponseHandler,
 } from "./request-handler-factory";
 import {
   ConnectResponseError,
   ConnectResponseSuccess,
 } from "./request-handlers";
+import { RequestTimeoutOverrideError } from "./request-timeout-override-error";
 
 jest.mock("./client-timeout-error");
 jest.mock("../error/connect-error");
 
-const onStart: (handler: ResponseHandler) => void = jest.fn();
+const onStart: (control: RequestControl) => void = jest.fn();
 const onTimeout: (details: {
   timeoutMs: number;
   request: RequestMessage;
@@ -25,6 +27,9 @@ const requestMessage: RequestMessage = {
   type: "request",
   requestId: "abc-123",
 } as RequestMessage;
+
+// Mirrors DEFAULT_TIMEOUT_MS, which the factory keeps to itself
+const defaultTimeoutMs = 30 * 1000;
 
 type TestResponseData = { foo: number };
 
@@ -55,7 +60,7 @@ describe("when the request is successful", () => {
   test("should invoke the onStart handler", () => {
     expect(onStart).toHaveBeenCalled();
 
-    responseHandler = mocked(onStart).mock.calls[0][0];
+    responseHandler = mocked(onStart).mock.calls[0][0].handleResponse;
     expect(responseHandler).toBeDefined();
   });
 
@@ -108,7 +113,7 @@ describe("when the request errors", () => {
   test("should invoke the onStart handler", () => {
     expect(onStart).toHaveBeenCalled();
 
-    responseHandler = mocked(onStart).mock.calls[0][0];
+    responseHandler = mocked(onStart).mock.calls[0][0].handleResponse;
     expect(responseHandler).toBeDefined();
   });
 
@@ -141,7 +146,6 @@ describe("when the request errors", () => {
 });
 
 describe("when the request times out", () => {
-  const timeoutMs = 3;
   const expectedError = {
     errorKey: "clientTimeout",
     reason: "test",
@@ -149,39 +153,47 @@ describe("when the request times out", () => {
 
   beforeAll(() => {
     jest.resetAllMocks();
+    jest.useFakeTimers();
 
-    mocked(formatClientTimeoutError).mockReturnValueOnce(expectedError);
+    mocked(formatClientTimeoutError).mockReturnValue(expectedError);
 
     requestPromise = createRequestHandler<TestResponseData>(
       requestMessage,
       onStart,
       onTimeout,
-      timeoutMs,
     );
+  });
+
+  afterAll(() => {
+    jest.useRealTimers();
   });
 
   test("should invoke the onStart handler", () => {
     expect(onStart).toHaveBeenCalled();
 
-    responseHandler = mocked(onStart).mock.calls[0][0];
+    responseHandler = mocked(onStart).mock.calls[0][0].handleResponse;
     expect(responseHandler).toBeDefined();
   });
 
   test("should not have invoked timeout prior to duration", () => {
+    jest.advanceTimersByTime(defaultTimeoutMs - 1);
+
     expect(onTimeout).not.toHaveBeenCalled();
   });
 
   test("should reject after timeout", async () => {
+    jest.advanceTimersByTime(1);
+
     await expect(requestPromise).rejects.toEqual(expectedError);
     expect(formatClientTimeoutError).toHaveBeenCalledWith(
       requestMessage,
-      timeoutMs,
+      defaultTimeoutMs,
     );
   });
 
   test("should have called onTimeout", () => {
     expect(onTimeout).toHaveBeenCalledWith({
-      timeoutMs,
+      timeoutMs: defaultTimeoutMs,
       request: requestMessage,
     });
   });
@@ -202,4 +214,138 @@ describe("when the request times out", () => {
     await expect(requestPromise).rejects.toEqual(expectedError);
     expect(ConnectError).not.toHaveBeenCalled();
   });
+});
+
+describe("when the timeout is overridden", () => {
+  const expectedError = {
+    errorKey: "clientTimeout",
+    reason: "test",
+  } as ReturnType<typeof formatClientTimeoutError>;
+  const overrideTimeoutMs = 60 * 1000;
+
+  let control: RequestControl;
+  let onStartOverride: jest.Mock<void, [RequestControl]>;
+  let onTimeoutOverride: jest.Mock<
+    void,
+    [{ timeoutMs: number; request: RequestMessage }]
+  >;
+
+  const start = () => {
+    onStartOverride = jest.fn<void, [RequestControl]>();
+    onTimeoutOverride = jest.fn<
+      void,
+      [{ timeoutMs: number; request: RequestMessage }]
+    >();
+
+    const promise = createRequestHandler<TestResponseData>(
+      requestMessage,
+      onStartOverride,
+      onTimeoutOverride,
+    );
+
+    control = onStartOverride.mock.calls[0][0];
+
+    return promise;
+  };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.useFakeTimers();
+
+    mocked(formatClientTimeoutError).mockReturnValue(expectedError);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test("should not time out at the default duration", async () => {
+    const promise = start();
+
+    control.overrideTimeout(overrideTimeoutMs);
+    jest.advanceTimersByTime(defaultTimeoutMs);
+
+    expect(onTimeoutOverride).not.toHaveBeenCalled();
+
+    // Complete the request so its promise does not reject unhandled
+    control.handleResponse({
+      type: "response",
+      isError: false,
+      requestId: "abc-123",
+      namespace: "test-namespace",
+      data: { foo: 1 },
+    });
+    await expect(promise).resolves.toEqual({ foo: 1 });
+  });
+
+  test("should time out at the overridden duration counted from receipt", async () => {
+    const receivedAtMs = 2 * 1000;
+    const promise = start();
+
+    jest.advanceTimersByTime(receivedAtMs);
+    control.overrideTimeout(overrideTimeoutMs);
+    jest.advanceTimersByTime(overrideTimeoutMs);
+
+    await expect(promise).rejects.toEqual(expectedError);
+    expect(onTimeoutOverride).toHaveBeenCalledWith({
+      timeoutMs: overrideTimeoutMs,
+      request: requestMessage,
+    });
+    expect(formatClientTimeoutError).toHaveBeenCalledWith(
+      requestMessage,
+      overrideTimeoutMs,
+    );
+  });
+
+  test("should time out early when the override is shorter than the default", async () => {
+    const shorterTimeoutMs = 10 * 1000;
+    const promise = start();
+
+    control.overrideTimeout(shorterTimeoutMs);
+    jest.advanceTimersByTime(shorterTimeoutMs);
+
+    await expect(promise).rejects.toEqual(expectedError);
+    expect(onTimeoutOverride).toHaveBeenCalledWith({
+      timeoutMs: shorterTimeoutMs,
+      request: requestMessage,
+    });
+  });
+
+  test("should apply the latest of repeated overrides", async () => {
+    const promise = start();
+
+    control.overrideTimeout(overrideTimeoutMs);
+    control.overrideTimeout(defaultTimeoutMs * 3);
+    jest.advanceTimersByTime(overrideTimeoutMs);
+
+    expect(onTimeoutOverride).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(defaultTimeoutMs * 3 - overrideTimeoutMs);
+
+    await expect(promise).rejects.toEqual(expectedError);
+    expect(onTimeoutOverride).toHaveBeenCalledWith({
+      timeoutMs: defaultTimeoutMs * 3,
+      request: requestMessage,
+    });
+  });
+
+  test.each([0, -1, NaN, Infinity])(
+    "should throw and keep the original timeout when the override is %p",
+    async (invalidTimeoutMs) => {
+      const promise = start();
+
+      expect(() => control.overrideTimeout(invalidTimeoutMs)).toThrow(
+        RequestTimeoutOverrideError,
+      );
+      expect(onTimeoutOverride).not.toHaveBeenCalled();
+
+      jest.advanceTimersByTime(defaultTimeoutMs);
+
+      await expect(promise).rejects.toEqual(expectedError);
+      expect(onTimeoutOverride).toHaveBeenCalledWith({
+        timeoutMs: defaultTimeoutMs,
+        request: requestMessage,
+      });
+    },
+  );
 });

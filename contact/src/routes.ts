@@ -19,6 +19,13 @@ export enum AgentRoutes {
 }
 
 export enum ContactRoutes {
+  getAllContactAttributes = "contact/getAllContactAttributes",
+  getContactAttributes = "contact/getContactAttributes",
+  getContactAttribute = "contact/getContactAttribute",
+  /**
+   * @deprecated Serves the deprecated `getAttributes` and `getAttribute`. Use
+   * `getContactAttributes` or `getAllContactAttributes`.
+   */
   getAttributes = "contact/getAttributes",
   getInitialContactId = "contact/getInitialContactId",
   getType = "contact/getType",

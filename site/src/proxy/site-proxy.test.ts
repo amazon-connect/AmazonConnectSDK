@@ -416,6 +416,8 @@ describe("listenForInitialMessage", () => {
             expect(messagePortMock.postMessage).toHaveBeenCalledWith({
               type: "cross-domain-site-ready",
               providerId: sut["provider"].id,
+              clientSessionId: undefined,
+              sdkVersion: expect.any(String) as string,
             });
           });
 
@@ -438,6 +440,8 @@ describe("listenForInitialMessage", () => {
             expect(messagePortMock.postMessage).toHaveBeenCalledWith({
               type: "cross-domain-site-ready",
               providerId: sut["provider"].id,
+              clientSessionId: undefined,
+              sdkVersion: expect.any(String) as string,
             });
           });
 
@@ -480,7 +484,6 @@ describe("listenForInitialMessage", () => {
 
         describe("when there is not a valid message port (subsequent call without reset)", () => {
           beforeEach(() => {
-            // First call
             const messagePortMock = mock<MessagePort>({
               onmessage: undefined,
             });
@@ -516,6 +519,8 @@ describe("listenForInitialMessage", () => {
             expect(messagePortMock.postMessage).toHaveBeenCalledWith({
               type: "cross-domain-site-ready",
               providerId: sut["provider"].id,
+              clientSessionId: undefined,
+              sdkVersion: expect.any(String) as string,
             });
           });
 
@@ -538,6 +543,8 @@ describe("listenForInitialMessage", () => {
             expect(messagePortMock.postMessage).toHaveBeenCalledWith({
               type: "cross-domain-site-ready",
               providerId: sut["provider"].id,
+              clientSessionId: undefined,
+              sdkVersion: expect.any(String) as string,
             });
           });
 

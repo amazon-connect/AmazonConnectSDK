@@ -4,7 +4,7 @@ import { mock } from "jest-mock-extended";
 import { ContactClient } from "./contact-client";
 import { ContactRoutes } from "./routes";
 import { ContactLifecycleTopicKey, ContactTopicKey } from "./topic-keys";
-import { AgentQuickConnect, ContactData, InstanceDetails, Queue, QuickConnect } from "./types";
+import { AgentQuickConnect, AttributeDetail, ContactData, InstanceDetails, Queue, QuickConnect } from "./types";
 
 const currentContact = "CURRENT_CONTACT";
 
@@ -293,33 +293,75 @@ describe("ContactClient", () => {
   describe("Requests", () => {
     const testContactId = "CONTACT_ID";
 
-    test("getAttribute gets attribute if present in result", async () => {
-      const key = "TEST_KEY";
-      const value = "TEST_VALUE";
-      const expectedResponse = { [key]: value };
-      moduleProxyMock.request.mockReturnValue(
-        new Promise((resolve) => resolve(expectedResponse)),
-      );
+    test("getAllContactAttributes returns every attribute", async () => {
+      const expectedResult = { ATTRIBUTE_1: "VALUE_1", ATTRIBUTE_2: "" };
+      moduleProxyMock.request.mockResolvedValue(expectedResult);
 
-      const actualResult = await sut.getAttribute(testContactId, key);
+      const actualResult = await sut.getAllContactAttributes(testContactId);
 
       expect(moduleProxyMock.request).toHaveBeenCalledWith(
-        ContactRoutes.getAttributes,
+        ContactRoutes.getAllContactAttributes,
         {
           contactId: testContactId,
-          attributes: [key],
+        },
+      );
+      expect(actualResult).toBe(expectedResult);
+    });
+
+    test("getContactAttributes passes the requested keys", async () => {
+      const attributes = ["ATTRIBUTE_1", "ATTRIBUTE_2"];
+      const expectedResult = { ATTRIBUTE_1: "VALUE_1", ATTRIBUTE_2: "VALUE_2" };
+      moduleProxyMock.request.mockResolvedValue(expectedResult);
+
+      const actualResult = await sut.getContactAttributes(
+        testContactId,
+        attributes,
+      );
+
+      expect(moduleProxyMock.request).toHaveBeenCalledWith(
+        ContactRoutes.getContactAttributes,
+        {
+          contactId: testContactId,
+          attributes,
+        },
+      );
+      expect(actualResult).toBe(expectedResult);
+    });
+
+    test("getContactAttribute unwraps the attribute value", async () => {
+      const key = "TEST_KEY";
+      const value = "TEST_VALUE";
+      moduleProxyMock.request.mockResolvedValue({ value });
+
+      const actualResult = await sut.getContactAttribute(testContactId, key);
+
+      expect(moduleProxyMock.request).toHaveBeenCalledWith(
+        ContactRoutes.getContactAttribute,
+        {
+          contactId: testContactId,
+          attribute: key,
         },
       );
       expect(actualResult).toEqual(value);
     });
 
-    test("getAttribute returns undefined if attribute not present in result", async () => {
-      const key = "TEST_KEY";
-      const value = "TEST_VALUE";
-      const expectedResponse = { OTHER_KEY: value };
-      moduleProxyMock.request.mockReturnValue(
-        new Promise((resolve) => resolve(expectedResponse)),
+    test("getContactAttribute returns undefined when the attribute is absent", async () => {
+      moduleProxyMock.request.mockResolvedValue({});
+
+      const actualResult = await sut.getContactAttribute(
+        testContactId,
+        "TEST_KEY",
       );
+
+      expect(actualResult).toBeUndefined();
+    });
+
+    test("getAttribute picks the requested key out of getAttributes", async () => {
+      const key = "TEST_KEY";
+      // The route resolves to an `AttributeDetail` per key, and the deprecated
+      // method hands that object back rather than the string inside it.
+      const expectedResult: AttributeDetail = { name: key, value: "TEST_VALUE" };
+      moduleProxyMock.request.mockResolvedValue({ [key]: expectedResult });
 
       const actualResult = await sut.getAttribute(testContactId, key);
 
@@ -330,22 +372,47 @@ describe("ContactClient", () => {
           attributes: [key],
         },
       );
+      expect(actualResult).toBe(expectedResult);
+    });
+
+    test("getAttribute returns undefined if attribute not present in result", async () => {
+      moduleProxyMock.request.mockResolvedValue({});
+
+      const actualResult = await sut.getAttribute(testContactId, "TEST_KEY");
+
       expect(actualResult).toBeUndefined();
     });
 
     test("getAttributes passes attributes list if provided", async () => {
       const attributes = ["ATTRIBUTE_1", "ATTRIBUTE_2"];
-      moduleProxyMock.request.mockReturnValue(
-        new Promise((resolve) => resolve()),
-      );
+      const expectedResult = {
+        ATTRIBUTE_1: { name: "ATTRIBUTE_1", value: "VALUE_1" },
+        ATTRIBUTE_2: { name: "ATTRIBUTE_2", value: "VALUE_2" },
+      };
+      moduleProxyMock.request.mockResolvedValue(expectedResult);
 
-      await sut.getAttributes(testContactId, attributes);
+      const actualResult = await sut.getAttributes(testContactId, attributes);
 
       expect(moduleProxyMock.request).toHaveBeenCalledWith(
         ContactRoutes.getAttributes,
         {
           contactId: testContactId,
           attributes,
+        },
+      );
+      expect(actualResult).toBe(expectedResult);
+    });
+
+    test("getAttributes passes the all-attributes filter through", async () => {
+      moduleProxyMock.request.mockResolvedValue({});
+
+      await sut.getAttributes(testContactId, "*");
+
+      expect(moduleProxyMock.request).toHaveBeenCalledWith(
+        ContactRoutes.getAttributes,
+        {
+          contactId: testContactId,
+          attributes: "*",
         },
       );
     });
@@ -868,6 +935,5 @@ describe("ContactClient", () => {
         );
       });
     });
-
   });
 });

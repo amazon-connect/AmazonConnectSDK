@@ -1,15 +1,18 @@
 {
   "$schema": "https://nx.dev/schemas/nx-schema.json",
+  "analytics": false,
   "targetDefaults": {
     "build": {
       "dependsOn": ["^build"],
       "cache": true,
-      "inputs": ["production", "^production"]
+      "inputs": ["production", "^production"],
+      "outputs": ["{projectRoot}/lib", "{projectRoot}/lib-esm"]
     },
     "build:cjs": {
       "dependsOn": ["^build:cjs"],
       "cache": true,
-      "inputs": ["production", "^production"]
+      "inputs": ["production", "^production"],
+      "outputs": ["{projectRoot}/lib"]
     },
     "build:esm": {
       "dependsOn": ["^build:esm", "^build:cjs"],
@@ -22,21 +25,29 @@
     },
     "lint": {
       "cache": true,
-      "inputs": ["default"]
+      "inputs": ["default", "^production"]
     },
     "prepack": {
       "dependsOn": ["^prepack"],
-      "cache": true,
-      "inputs": ["production", "^production"]
+      "cache": false
     },
     "test": {
       "dependsOn": ["build:cjs", "^build:cjs"],
       "cache": true,
-      "inputs": ["default", "^production"]
+      "inputs": ["default", "^production"],
+      "outputs": ["{projectRoot}/coverage"]
     }
   },
   "namedInputs": {
-    "default": ["{projectRoot}/**/*", "!{projectRoot}/lib/**/*", "!{projectRoot}/lib-esm/**/*", "!{projectRoot}/build/**/*", "!{projectRoot}/coverage/**/*", "!{projectRoot}/.eslintcache"],
+    "sharedGlobals": [
+      "{workspaceRoot}/.swcrc.cjs.json",
+      "{workspaceRoot}/.swcrc.esm.json",
+      "{workspaceRoot}/eslint.config.js",
+      "{workspaceRoot}/jest.config.base.js",
+      "{workspaceRoot}/package-lock.json",
+      { "runtime": "node --version" }
+    ],
+    "default": ["sharedGlobals", "{projectRoot}/**/*", "!{projectRoot}/lib/**/*", "!{projectRoot}/lib-esm/**/*", "!{projectRoot}/build/**/*", "!{projectRoot}/coverage/**/*", "!{projectRoot}/.eslintcache"],
     "production": ["default", "!{projectRoot}/**/*.test.ts", "!{projectRoot}/**/*.spec.ts"]
   },
   "useDaemonProcess": true,

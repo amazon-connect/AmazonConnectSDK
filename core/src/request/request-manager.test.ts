@@ -1,38 +1,51 @@
- 
- 
 import { mocked, MockedClass, MockedObject } from "jest-mock";
 import { mock } from "jest-mock-extended";
 
 import { ConnectLogger, LogProvider } from "../logging";
-import { RequestMessage, ResponseMessage } from "../messaging";
+import {
+  RequestMessage,
+  RequestTimeoutOverrideMessage,
+  ResponseMessage,
+} from "../messaging";
+import { ConnectMetricRecorder, MetricProvider } from "../metric";
 import {
   createRequestHandler,
-  ResponseHandler,
+  RequestControl,
 } from "./request-handler-factory";
 import { RequestManager } from "./request-manager";
+import { RequestTimeoutOverrideError } from "./request-timeout-override-error";
 
 jest.mock("../logging/connect-logger");
+jest.mock("../metric/connect-metric-recorder");
 jest.mock("./request-handler-factory");
 
 const LoggerMock = ConnectLogger as MockedClass<typeof ConnectLogger>;
+const MetricRecorderMock = ConnectMetricRecorder as MockedClass<
+  typeof ConnectMetricRecorder
+>;
 
 const requestId = "abc-123";
-const logProvider = mock<LogProvider>();
+const logProvider = mock<LogProvider & MetricProvider>();
 let sut: RequestManager;
 let logger: MockedObject<ConnectLogger>;
 
+const createControl = (): RequestControl => ({
+  handleResponse: jest.fn(),
+  overrideTimeout: jest.fn(),
+});
+
 describe("for a successful request and response flow", () => {
-  let handler: ResponseHandler;
+  let control: RequestControl;
 
   beforeAll(() => {
     jest.resetAllMocks();
     sut = new RequestManager(logProvider);
-    handler = jest.fn();
+    control = createControl();
     logger = LoggerMock.mock.instances[0];
   });
 
   beforeEach(() => {
-    mocked(handler).mockReset();
+    mocked(control.handleResponse).mockReset();
     logger.error.mockReset();
   });
 
@@ -52,7 +65,7 @@ describe("for a successful request and response flow", () => {
       mocked(createRequestHandler).mock.calls[0];
     expect(requestSentToHandler).toEqual(requestMsg);
     expect(logger.error).not.toHaveBeenCalled();
-    onStart(handler);
+    onStart(control);
   });
 
   test("should invoke handler on response", () => {
@@ -63,7 +76,7 @@ describe("for a successful request and response flow", () => {
 
     sut.processResponse(responseMsg);
 
-    expect(handler).toHaveBeenCalledWith(responseMsg);
+    expect(control.handleResponse).toHaveBeenCalledWith(responseMsg);
     expect(logger.error).not.toHaveBeenCalled();
   });
 
@@ -75,7 +88,7 @@ describe("for a successful request and response flow", () => {
 
     sut.processResponse(responseMsg);
 
-    expect(handler).not.toHaveBeenCalled();
+    expect(control.handleResponse).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalled();
     const logDetails = logger.error.mock.calls[0][1];
     expect(logDetails!.message).toEqual(responseMsg);
@@ -101,7 +114,7 @@ describe("for a response with an unknown request id", () => {
 });
 
 describe("when a request times out on the client", () => {
-  let handler: ResponseHandler;
+  let control: RequestControl;
   let timeoutAction: (details: {
     timeoutMs: number;
     request: RequestMessage;
@@ -116,17 +129,16 @@ describe("when a request times out on the client", () => {
   beforeAll(() => {
     jest.resetAllMocks();
     sut = new RequestManager(logProvider);
-    handler = jest.fn();
+    control = createControl();
     logger = LoggerMock.mock.instances[0];
 
     mocked(createRequestHandler).mockReturnValueOnce(Promise.resolve());
 
     void sut.processRequest(requestMsg);
 
-     
     const [_requestSentToHandler, onStart, onTimeout] =
       mocked(createRequestHandler).mock.calls[0];
-    onStart(handler);
+    onStart(control);
     timeoutAction = onTimeout;
   });
 
@@ -141,7 +153,7 @@ describe("when a request times out on the client", () => {
 
     expect(logger).toEqual(LoggerMock.mock.instances[0]);
 
-    expect(handler).not.toHaveBeenCalled();
+    expect(control.handleResponse).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledTimes(1);
     const logDetails = logger.error.mock.calls[0][1];
     expect(logDetails!.requestId).toEqual(requestId);
@@ -158,9 +170,184 @@ describe("when a request times out on the client", () => {
 
     sut.processResponse(responseMsg);
 
-    expect(handler).not.toHaveBeenCalled();
+    expect(control.handleResponse).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledTimes(1);
     const logDetails = logger.error.mock.calls[0][1];
     expect(logDetails!.message).toEqual(responseMsg);
+  });
+});
+
+describe("when a request timeout override is received", () => {
+  const overrideMsg: RequestTimeoutOverrideMessage = {
+    type: "requestTimeoutOverride",
+    requestId,
+    namespace: "test-namespace",
+    command: "test-command",
+    overrideTimeoutMs: 60000,
+  };
+
+  describe("for a request that is in flight", () => {
+    let control: RequestControl;
+
+    beforeAll(() => {
+      jest.resetAllMocks();
+      sut = new RequestManager(logProvider);
+      control = createControl();
+      logger = LoggerMock.mock.instances[0];
+
+      mocked(createRequestHandler).mockReturnValueOnce(Promise.resolve());
+      void sut.processRequest({
+        type: "request",
+        requestId,
+        namespace: overrideMsg.namespace,
+        command: overrideMsg.command,
+      } as RequestMessage);
+      mocked(createRequestHandler).mock.calls[0][1](control);
+
+      sut.processRequestTimeoutOverride(overrideMsg);
+    });
+
+    test("should override the timeout on the request", () => {
+      expect(control.overrideTimeout).toHaveBeenCalledWith(
+        overrideMsg.overrideTimeoutMs,
+      );
+    });
+
+    test("should not warn, error, or record a metric", () => {
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(MetricRecorderMock).not.toHaveBeenCalled();
+    });
+
+    test("should log that the override was applied", () => {
+      expect(logger.debug).toHaveBeenCalledTimes(1);
+      const logDetails = logger.debug.mock.calls[0][1];
+      expect(logDetails!.requestId).toEqual(requestId);
+      expect(logDetails!.overrideTimeoutMs).toEqual(
+        overrideMsg.overrideTimeoutMs,
+      );
+    });
+
+    test("should keep the request able to receive its response", () => {
+      const responseMsg = {
+        type: "response",
+        requestId,
+      } as ResponseMessage;
+
+      sut.processResponse(responseMsg);
+
+      expect(control.handleResponse).toHaveBeenCalledWith(responseMsg);
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("for a request that is not found", () => {
+    let metricRecorder: MockedObject<ConnectMetricRecorder>;
+
+    beforeAll(() => {
+      jest.resetAllMocks();
+
+      sut = new RequestManager(logProvider);
+      logger = LoggerMock.mock.instances[0];
+
+      sut.processRequestTimeoutOverride(overrideMsg);
+
+      metricRecorder = MetricRecorderMock.mock.instances[0];
+    });
+
+    test("should warn with the details of the request", () => {
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      const logDetails = logger.warn.mock.calls[0][1];
+      expect(logDetails!.requestId).toEqual(requestId);
+      expect(logDetails!.namespace).toEqual(overrideMsg.namespace);
+      expect(logDetails!.command).toEqual(overrideMsg.command);
+      expect(logDetails!.overrideTimeoutMs).toEqual(
+        overrideMsg.overrideTimeoutMs,
+      );
+    });
+
+    test("should record the metric in the namespace of the command", () => {
+      expect(MetricRecorderMock).toHaveBeenCalledWith({
+        namespace: overrideMsg.namespace,
+        provider: logProvider,
+      });
+      expect(metricRecorder.recordCount).toHaveBeenCalledWith(
+        "RequestTimeoutUpdateNotFound",
+        1,
+        { dimensions: { RequestCommand: overrideMsg.command } },
+      );
+    });
+
+    test("should not log an error", () => {
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("for a request that refuses the override", () => {
+    let control: RequestControl;
+
+    const processOverrideThrowing = (error: unknown) => {
+      jest.resetAllMocks();
+      sut = new RequestManager(logProvider);
+      control = createControl();
+      logger = LoggerMock.mock.instances[0];
+
+      mocked(control.overrideTimeout).mockImplementation(() => {
+        throw error;
+      });
+
+      mocked(createRequestHandler).mockReturnValueOnce(Promise.resolve());
+      void sut.processRequest({
+        type: "request",
+        requestId,
+        namespace: overrideMsg.namespace,
+        command: overrideMsg.command,
+      } as RequestMessage);
+      mocked(createRequestHandler).mock.calls[0][1](control);
+
+      sut.processRequestTimeoutOverride(overrideMsg);
+    };
+
+    test("should log an error with the details of the request", () => {
+      const error = new RequestTimeoutOverrideError("test failure");
+
+      processOverrideThrowing(error);
+
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error.mock.calls[0][0]).toEqual(
+        "Request timeout override was refused",
+      );
+      const logDetails = logger.error.mock.calls[0][1];
+      expect(logDetails!.requestId).toEqual(requestId);
+      expect(logDetails!.namespace).toEqual(overrideMsg.namespace);
+      expect(logDetails!.command).toEqual(overrideMsg.command);
+      expect(logDetails!.overrideTimeoutMs).toEqual(
+        overrideMsg.overrideTimeoutMs,
+      );
+      expect(logDetails!.error).toEqual(error);
+    });
+
+    test("should log an error for a failure it does not recognize", () => {
+      const error = new Error("something else went wrong");
+
+      processOverrideThrowing(error);
+
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      const logDetails = logger.error.mock.calls[0][1];
+      expect(logDetails!.error).toEqual(error);
+    });
+
+    test("should not log that the override was applied", () => {
+      processOverrideThrowing(new RequestTimeoutOverrideError("test failure"));
+
+      expect(logger.debug).not.toHaveBeenCalled();
+    });
+
+    test("should not record the not found metric", () => {
+      processOverrideThrowing(new RequestTimeoutOverrideError("test failure"));
+
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(MetricRecorderMock).not.toHaveBeenCalled();
+    });
   });
 });

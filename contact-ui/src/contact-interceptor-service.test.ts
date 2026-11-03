@@ -83,6 +83,23 @@ describe("ContactInterceptorService", () => {
         { maxConsecutiveBlocks: 3, timeout: 5000 },
       );
     });
+
+    test(`should still forward options when called with (fn, undefined, options)`, async () => {
+      // A caller whose contact id is optional passes this. The old branch
+      // dropped the options, so maxConsecutiveBlocks: 0 fell back to the
+      // default limit.
+      await sut[method](
+        mockInterceptor,
+        undefined as unknown as string,
+        { maxConsecutiveBlocks: 0, timeout: 5000 },
+      );
+
+      expect(mockExtensibility.addInterceptor).toHaveBeenCalledWith(
+        expectedKey,
+        mockInterceptor,
+        { maxConsecutiveBlocks: 0, timeout: 5000 },
+      );
+    });
   });
 
   describe.each([

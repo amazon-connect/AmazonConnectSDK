@@ -2,6 +2,7 @@ import { ConnectClient, ConnectClientConfig } from "@amazon-connect/core";
 
 import { userNamespace } from "./namespace";
 import { UserRoutes } from "./routes";
+import { NetworkType } from "./types";
 
 /**
  * Client for user-related operations in Amazon Connect.
@@ -49,5 +50,18 @@ export class UserClient extends ConnectClient {
     }>(UserRoutes.getInstanceId);
 
     return instanceId;
+  }
+
+  /**
+   * Gets the network type of the Amazon Connect instance for the current user.
+   *
+   * @returns Promise resolving to the network type ("DUAL_STACK" or "IPV4")
+   */
+  async getNetworkType(): Promise<NetworkType> {
+    const { networkType } = await this.context.proxy.request<{
+      networkType: NetworkType;
+    }>(UserRoutes.getNetworkType);
+
+    return networkType;
   }
 }

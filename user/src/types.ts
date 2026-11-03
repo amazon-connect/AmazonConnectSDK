@@ -1,16 +1,8 @@
 import { SubscriptionHandler } from "@amazon-connect/core";
 
-export type Locale =
-  | "en_US"
-  | "de_DE"
-  | "es_ES"
-  | "fr_FR"
-  | "ja_JP"
-  | "it_IT"
-  | "ko_KR"
-  | "pt_BR"
-  | "zh_CN"
-  | "zh_TW";
+import type { Locale } from "./locales";
+
+export type { Locale } from "./locales";
 
 export type UserLanguageChanged = {
   language: Locale;
@@ -25,6 +17,11 @@ export type UserLanguageChangedHandler =
 export type SetLanguageResult = {
   language?: Locale;
 };
+
+/**
+ * Network type of an Amazon Connect instance.
+ */
+export type NetworkType = "DUAL_STACK" | "IPV4";
 
 export type VisualMode = "light" | "dark" | "auto";
 

@@ -149,15 +149,16 @@ export class AppProxy extends Proxy<
   }
 
   protected handleConnectionAcknowledge(msg: AcknowledgeMessage): void {
-    // ConnectionTimer will always be defined here
+    // ConnectionTimer will always be defined here. The timeout only reports
+    // a slow workspace; a late acknowledge still connects the proxy.
     if (!this.connectionTimer!.complete()) {
-      this.appLogger.error(
-        "Workspace connection acknowledge received after timeout. App is not connected to workspace.",
+      this.appLogger.warn(
+        "Workspace connection acknowledge received after the connection timeout. Connecting to workspace.",
         {
           timeout: this.connectionTimer!.timeoutMs,
         },
+        { duplicateMessageToConsole: true },
       );
-      return;
     }
 
     super.handleConnectionAcknowledge(msg);

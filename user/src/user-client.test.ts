@@ -103,4 +103,20 @@ describe("UserClient", () => {
       expect(result).toEqual(testInstanceId);
     });
   });
+
+  describe("getNetworkType", () => {
+    test.each(["DUAL_STACK", "IPV4"] as const)(
+      "should return network type %s",
+      async (networkType) => {
+        moduleProxyMock.request.mockResolvedValueOnce({ networkType });
+
+        const result = await sut.getNetworkType();
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          UserRoutes.getNetworkType,
+        );
+        expect(result).toEqual(networkType);
+      },
+    );
+  });
 });

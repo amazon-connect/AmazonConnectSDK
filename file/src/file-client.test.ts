@@ -173,6 +173,61 @@ describe("FileClient works with attached files", () => {
     expect(result).toStrictEqual(mockResult);
   });
 
+  describe("getAttachedFileUrl with contentDisposition", () => {
+    const attachment = {
+      associatedResourceArn: "asdf-123ewr-sdfgtrgr-sdfasdfa",
+      fileId: "FILE_ID_77",
+    };
+    const activeContactId = "contactId123";
+
+    test("should omit contentDisposition from the request when not provided", async () => {
+      mockProxy.request.mockResolvedValueOnce(undefined);
+
+      await fileClient.getAttachedFileUrl({ attachment, activeContactId });
+
+      expect(mockProxy.request).toHaveBeenCalledWith(
+        fileNamespace,
+        FileRoute.getAttachedFileUrl,
+        { attachment, activeContactId },
+      );
+      expect(mockProxy.request.mock.calls[0][2]).not.toHaveProperty(
+        "contentDisposition",
+      );
+    });
+
+    test("should pass contentDisposition INLINE", async () => {
+      mockProxy.request.mockResolvedValueOnce(undefined);
+
+      await fileClient.getAttachedFileUrl({
+        attachment,
+        activeContactId,
+        contentDisposition: "INLINE",
+      });
+
+      expect(mockProxy.request).toHaveBeenCalledWith(
+        fileNamespace,
+        FileRoute.getAttachedFileUrl,
+        { attachment, activeContactId, contentDisposition: "INLINE" },
+      );
+    });
+
+    test("should pass contentDisposition ATTACHMENT", async () => {
+      mockProxy.request.mockResolvedValueOnce(undefined);
+
+      await fileClient.getAttachedFileUrl({
+        attachment,
+        activeContactId,
+        contentDisposition: "ATTACHMENT",
+      });
+
+      expect(mockProxy.request).toHaveBeenCalledWith(
+        fileNamespace,
+        FileRoute.getAttachedFileUrl,
+        { attachment, activeContactId, contentDisposition: "ATTACHMENT" },
+      );
+    });
+  });
+
   test("deleteAttachedFile", async () => {
     mockProxy.request.mockResolvedValue(undefined);
 

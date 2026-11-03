@@ -256,6 +256,13 @@ export class ContactInterceptorService {
    * Disambiguates the optional positional `contactId` from the optional
    * `options` object and dispatches to the matching generic `addInterceptor`
    * overload.
+   *
+   * On the no-contactId branch, the options come from whichever argument holds
+   * them. A caller whose contact id is optional passes
+   * `add*(fn, undefined, options)`. That branch read the options only from the
+   * fourth argument and dropped them. The registration then fell back to the
+   * pipeline defaults, and `maxConsecutiveBlocks: 0` stopped meaning "never
+   * force-continue".
    */
   private registerContactInterceptor(
     interceptorKey: ContactInterceptorKey,
@@ -273,7 +280,7 @@ export class ContactInterceptorService {
       : this.extensibility.addInterceptor<ContactInterceptorContext>(
           interceptorKey,
           interceptor,
-          contactIdOrOptions,
+          options ?? contactIdOrOptions,
         );
   }
 }

@@ -104,8 +104,8 @@ beforeEach(() => {
   });
   mockTimeoutTrackerStart = jest
     .spyOn(TimeoutTracker, "start")
-    .mockImplementation(
-      (onCancelled, ms) => new TimeoutTracker(onCancelled, ms),
+    .mockImplementation((onCancelled, ms) =>
+      Object.assign(new TimeoutTracker(onCancelled, ms), { timeoutMs: ms }),
     );
 });
 
@@ -167,6 +167,7 @@ describe("when performing the init via the provider", () => {
     expect(sut.connectionStatus).toEqual("ready");
     expect(connectionTimer.complete).toHaveBeenCalled();
     expect(sut["connectionId"]).toEqual(testConnectionId);
+    expect(getAppProxyLogger().warn).not.toHaveBeenCalled();
   });
 
   describe("when the workspace connection times out", () => {
@@ -204,8 +205,9 @@ describe("when performing the init via the provider", () => {
       expect(connectionTimer.complete).not.toHaveBeenCalled();
     });
 
-    test("should not acknowledge proxy if timeout has passed and acknowledge message is received", async () => {
+    test("should connect the proxy when the acknowledge message is received after the timeout", async () => {
       sut = provider.getProxy() as AppProxy;
+      const [[errorHandler]] = TimeoutTrackerMock.mock.calls;
       const [connectionTimer] = TimeoutTrackerMock.mock.instances;
       const logger = getAppProxyLogger();
       const ackMsg: AcknowledgeMessage = {
@@ -216,6 +218,7 @@ describe("when performing the init via the provider", () => {
           startTime: new Date(),
         },
       } as AcknowledgeMessage;
+      errorHandler({ timeoutMs: 4000 });
       connectionTimer.complete.mockReturnValue(false);
 
       subjectPort.postMessage(ackMsg);
@@ -226,10 +229,15 @@ describe("when performing the init via the provider", () => {
         () => connectionTimer.complete.mock.calls.length === 0,
       );
 
-      expect(sut.connectionStatus).not.toEqual("ready");
-      expect(connectionTimer.complete).toHaveBeenCalled();
-      expect(logger.error).toHaveBeenCalledTimes(1);
-      expect(sut["connectionId"]).toEqual(null);
+      expect(sut.connectionStatus).toEqual("ready");
+      expect(sut["connectionId"]).toEqual(testConnectionId);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        "Workspace connection acknowledge received after the connection timeout. Connecting to workspace.",
+        { timeout: connectionTimer.timeoutMs },
+        { duplicateMessageToConsole: true },
+      );
+      expect(logger.error).not.toHaveBeenCalled();
     });
   });
 });

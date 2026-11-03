@@ -290,6 +290,9 @@ export abstract class Proxy<
       case "error":
         this.handleError(msg);
         break;
+      case "requestTimeoutOverride":
+        this.requestManager.processRequestTimeoutOverride(msg);
+        break;
       case "childDownstreamMessage":
         this.channelManager.handleDownstreamMessage(msg);
         break;

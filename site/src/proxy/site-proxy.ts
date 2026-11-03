@@ -3,6 +3,7 @@ import {
   AmazonConnectProvider,
   ConnectLogger,
   Proxy,
+  sdkVersion,
   UpstreamMessage,
 } from "@amazon-connect/core";
 
@@ -138,10 +139,16 @@ export abstract class SiteProxy<
       this.messagePort.postMessage({
         type: "cross-domain-site-ready",
         providerId: this.provider.id,
+        clientSessionId: this.getClientSessionId(),
+        sdkVersion,
       });
 
       this.proxyLogger.debug("CDA Post message handler removed");
     }
+  }
+
+  private getClientSessionId(): string | undefined {
+    return undefined;
   }
 
   private verifyOrigin(evt: MessageEvent<{ type?: string }>): boolean {

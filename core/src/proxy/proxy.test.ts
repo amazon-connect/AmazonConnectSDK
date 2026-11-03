@@ -19,6 +19,7 @@ import {
   MetricMessage,
   PublishMessage,
   RequestMessage,
+  RequestTimeoutOverrideMessage,
   ResponseMessage,
   SubscribeMessage,
   UnsubscribeMessage,
@@ -810,6 +811,28 @@ describe("response", () => {
     expect(mockRequestMgr.processResponse).toHaveBeenCalledWith(
       responseMessage,
     );
+  });
+});
+
+describe("requestTimeoutOverride", () => {
+  test("should send the override to the request manager", () => {
+    const sut = TestProxy.getReadyTestProxy();
+    const [mockRequestMgr] = RequestManagerMock.mock.instances;
+    const [logger] = LoggerMock.mock.instances;
+    const overrideMessage: RequestTimeoutOverrideMessage = {
+      type: "requestTimeoutOverride",
+      namespace: "test-namespace",
+      command: "test-command",
+      requestId: "abc-123",
+      overrideTimeoutMs: 60000,
+    };
+
+    sut.mockPushMessage(overrideMessage);
+
+    expect(mockRequestMgr.processRequestTimeoutOverride).toHaveBeenCalledWith(
+      overrideMessage,
+    );
+    expect(logger.error).not.toHaveBeenCalled();
   });
 });
 

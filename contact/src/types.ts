@@ -48,11 +48,59 @@ export type AgentStateChangedHandler = SubscriptionHandler<AgentStateChanged>;
 
 export type ContactAttributeKey = string;
 
+export interface GetAllContactAttributesRequest {
+  contactId: string;
+}
+
+export interface GetContactAttributesRequest {
+  contactId: string;
+  attributes: ContactAttributeKey[];
+}
+
+export interface GetContactAttributeRequest {
+  contactId: string;
+  attribute: ContactAttributeKey;
+}
+
+/**
+ * Wire shape for a single contact attribute lookup. The value is wrapped in an
+ * object because a response payload must be an object.
+ */
+export interface GetContactAttributeResult {
+  value?: string;
+}
+
+/**
+ * The shape each key holds in the result of the deprecated `getAttributes` and
+ * `getAttribute`. Those two hand back the attribute object rather than a plain
+ * string value.
+ *
+ * @deprecated Use `getAllContactAttributes`, `getContactAttributes` or
+ * `getContactAttribute`, which return plain string values.
+ */
+export interface AttributeDetail {
+  name: string;
+  value?: string;
+}
+
+/**
+ * @deprecated Use `getAllContactAttributes` rather than passing the `"*"`
+ * filter to `getAttributes`.
+ */
 export type AllContactAttributes = "*";
+
+/**
+ * @deprecated Use `getContactAttributes` with an explicit array of keys, or
+ * `getAllContactAttributes` for every attribute.
+ */
 export type ContactAttributeFilter =
   | ContactAttributeKey[]
   | AllContactAttributes;
 
+/**
+ * @deprecated Request payload for the deprecated `getAttributes`. Use
+ * `GetContactAttributesRequest` or `GetAllContactAttributesRequest`.
+ */
 export type GetAttributesRequest = {
   contactId: string;
   attributes?: ContactAttributeFilter;

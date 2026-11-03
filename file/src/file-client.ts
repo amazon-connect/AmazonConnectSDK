@@ -10,6 +10,7 @@ import { FileRoute } from "./routes";
 import {
   Attachment,
   BatchGetAttachedFileMetadataResponse,
+  ContentDisposition,
   DownloadableAttachment,
   NewAttachment,
   RelatedAttachments,
@@ -94,23 +95,29 @@ export class FileClient extends ConnectClientWithOptionalConfig {
   }
 
   /**
-   * Retrieve an S3 url to download the file. Also includes file metadata.
+   * Retrieve an S3 url for the file. Also includes file metadata.
    *
    * @param {Object} request the request data
    * @param {Attachment} request.attachment the attachment to get the url for
-   * @param {string} request.activeContactId the contact id the agent is actively handling
-   * @returns {Promise<DownloadableAttachment>} a promise that resolves to the file data and a url to download the file from
+   * @param {string} [request.activeContactId] the contact the agent is actively handling; omit for closed/historical contacts
+   * @param {ContentDisposition} [request.contentDisposition] "INLINE" to render the file in the browser, "ATTACHMENT" to download it; omit to download (default)
+   * @returns {Promise<DownloadableAttachment>} a promise that resolves to the file data and a url to access the file
    */
   getAttachedFileUrl({
     attachment,
     activeContactId,
+    contentDisposition,
   }: {
     attachment: Attachment;
-    activeContactId: string;
+    /** The contact the agent is actively handling. Optional for closed/historical contacts. */
+    activeContactId?: string;
+    /** How the browser handles the file at the returned url. Defaults to download. */
+    contentDisposition?: ContentDisposition;
   }): Promise<DownloadableAttachment> {
     return this.context.proxy.request(FileRoute.getAttachedFileUrl, {
       attachment,
       activeContactId,
+      ...(contentDisposition && { contentDisposition }),
     });
   }
 

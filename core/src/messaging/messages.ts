@@ -1,9 +1,11 @@
+import { AmazonConnectNamespace } from "../amazon-connect-namespace";
 import { LogLevel } from "../logging";
 import { ProxySubjectStatus } from "../proxy";
 import {
   ConnectRequest,
   ConnectRequestData,
   ConnectResponse,
+  RequestId,
 } from "../request";
 import { SubscriptionHandlerId, SubscriptionTopic } from "./subscription";
 import { HasUpstreamMessageOrigin } from "./upstream-message-origin";
@@ -99,6 +101,31 @@ export type HealthCheckResponseMessage = {
   counter: number;
 };
 
+/**
+ * Replaces the client timeout for a single in flight request.
+ *
+ * The subject sends this soon after it accepts a request whose handler declares
+ * a budget other than the client default. It is not the response. It tells the
+ * proxy how long to wait for this one requestId, and the request continues to
+ * complete through an ordinary {@link ResponseMessage}.
+ *
+ * `overrideTimeoutMs` is in milliseconds and replaces the default outright, so
+ * it can name a duration either longer or shorter than the default. The proxy
+ * measures it from the moment the message arrives rather than from when the
+ * request was sent.
+ *
+ * The namespace and command ride along because the request they belong to may
+ * already be gone. A request that completes before this message arrives leaves
+ * nothing to look them up from, and that is the case worth reporting.
+ */
+export type RequestTimeoutOverrideMessage = {
+  type: "requestTimeoutOverride";
+  namespace: AmazonConnectNamespace;
+  command: string;
+  requestId: RequestId;
+  overrideTimeoutMs: number;
+};
+
 export type DownstreamMessage<
   T extends ProxySubjectStatus = ProxySubjectStatus,
 > =
@@ -106,4 +133,5 @@ export type DownstreamMessage<
   | ResponseMessage
   | PublishMessage
   | ErrorMessage<T>
-  | HealthCheckResponseMessage;
+  | HealthCheckResponseMessage
+  | RequestTimeoutOverrideMessage;

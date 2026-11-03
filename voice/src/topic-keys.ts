@@ -5,5 +5,5 @@ export enum VoiceTopicKeys {
   SelfHold = "voice/selfHold",
   SelfResume = "voice/selfResume",
   CanResumeSelfChanged = "voice/canResumeSelfChanged",
-  CanResumeParticipantChanged = "voice/onCanResumeParticipantChanged",
+  CanResumeParticipantChanged = "voice/canResumeParticipantChanged",
 }

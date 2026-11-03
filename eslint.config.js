@@ -7,6 +7,17 @@ const simpleImportSort = require("eslint-plugin-simple-import-sort");
 
 module.exports = [
   eslint.configs.recommended,
+  // ESLint 10 changed eslint:recommended. Keep the ESLint 9 rule set until
+  // the team opts in: these three rules are new to recommended, and
+  // no-shadow-restricted-names now reports globalThis by default.
+  {
+    rules: {
+      "no-unassigned-vars": "off",
+      "no-useless-assignment": "off",
+      "preserve-caught-error": "off",
+      "no-shadow-restricted-names": ["error", { reportGlobalThis: false }],
+    },
+  },
   {
     files: ["**/*.{js,mjs,cjs,ts,tsx}"],
     plugins: {
@@ -59,9 +70,13 @@ module.exports = [
         MediaStream: "readonly",
         MediaStreamConstraints: "readonly",
         MediaStreamTrack: "readonly",
+        PermissionName: "readonly",
+        PermissionState: "readonly",
+        PermissionStatus: "readonly",
         SharedWorker: "readonly",
         Worker: "readonly",
         addEventListener: "readonly",
+        removeEventListener: "readonly",
         self: "readonly",
         crypto: "readonly",
         Crypto: "readonly",
@@ -70,6 +85,8 @@ module.exports = [
         Transferable: "readonly",
         performance: "readonly",
         structuredClone: "readonly",
+        sessionStorage: "readonly",
+        localStorage: "readonly",
         // TypeScript/Node.js types
         NodeJS: "readonly",
       },
@@ -148,6 +165,9 @@ module.exports = [
         URL: "readonly",
         MessageEvent: "readonly",
         MessagePort: "readonly",
+        PermissionName: "readonly",
+        PermissionState: "readonly",
+        PermissionStatus: "readonly",
         NodeJS: "readonly",
       },
     },

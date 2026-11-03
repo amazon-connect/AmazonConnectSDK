@@ -8,6 +8,7 @@ export function sanitizeDownstreamMessage(
       case "acknowledge":
       case "error":
       case "childConnectionClose":
+      case "requestTimeoutOverride":
         return message;
       case "childDownstreamMessage":
         return {

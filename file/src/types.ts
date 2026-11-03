@@ -1,23 +1,23 @@
 /**
  * Represents a file that is attached to a resource.
  */
-export type Attached = {
+export interface Attached {
   /**
    * ARN of the resource that the file is attached to.
    * Could be a Connect Contact ARN or a Connect Case ARN.
    */
   associatedResourceArn: string;
-};
+}
 
 /**
  * Base type for a file that is attached to a resource.
  */
-export type Attachment = Attached & {
+export interface Attachment extends Attached {
   /**
    * Identifier in Connect's File record
    */
   fileId: string;
-};
+}
 
 export enum FileStatus {
   APPROVED = "APPROVED",
@@ -29,39 +29,39 @@ export enum FileStatus {
   DELETED = "DELETED",
 }
 
-export type AttachmentMetadata = Attachment & {
+export interface AttachmentMetadata extends Attachment {
   fileArn: string;
   fileName: string;
   fileStatus: FileStatus;
   fileSizeInBytes: number;
   creationTime: string;
-};
+}
 
-export type AttachmentError = {
+export interface AttachmentError {
   errorCode: string;
   errorMessage: string;
   fileId: string;
-};
+}
 
-export type BatchGetAttachedFileMetadataResponse = {
+export interface BatchGetAttachedFileMetadataResponse {
   files: AttachmentMetadata[];
   errors: AttachmentError[];
-};
+}
 
 /**
  * A group of files that are associated to the same resource
  */
-export type RelatedAttachments = Attached & {
+export interface RelatedAttachments extends Attached {
   fileIds: string[];
-};
+}
 
-export type NewAttachment = Attached & {
+export interface NewAttachment extends Attached {
   fileName: string;
   fileSizeInBytes: number;
   fileUseCaseType: "ATTACHMENT";
-};
+}
 
-export type UploadableAttachment = Attachment & {
+export interface UploadableAttachment extends Attachment {
   /**
    * Include the file in a PUT request to this url
    */
@@ -79,8 +79,15 @@ export type UploadableAttachment = Attachment & {
    * The status of the file upload.
    */
   fileStatus: FileStatus;
-};
+}
 
-export type DownloadableAttachment = AttachmentMetadata & {
+export interface DownloadableAttachment extends AttachmentMetadata {
   downloadUrl: string;
-};
+}
+
+/**
+ * How the browser handles the file at the returned url.
+ * - INLINE: render the file in the browser (for preview)
+ * - ATTACHMENT: download the file (default)
+ */
+export type ContentDisposition = "INLINE" | "ATTACHMENT";

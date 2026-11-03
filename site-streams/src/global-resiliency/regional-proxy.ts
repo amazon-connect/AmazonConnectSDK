@@ -2,6 +2,7 @@ import {
   ChildConnectionEnabledDownstreamMessage,
   ErrorMessage,
   PublishMessage,
+  RequestTimeoutOverrideMessage,
   ResponseMessage,
   UpstreamMessage,
 } from "@amazon-connect/core";
@@ -15,7 +16,8 @@ import { GlobalResiliencyStreamsSiteMessageOrigin } from "./global-resiliency-st
 export type GlobalHandledDownstreamMessage =
   | ResponseMessage
   | PublishMessage
-  | ErrorMessage;
+  | ErrorMessage
+  | RequestTimeoutOverrideMessage;
 
 export type RelayToGlobalResiliencyProxy = (
   msg: GlobalHandledDownstreamMessage,
@@ -71,9 +73,12 @@ export class RegionalProxy extends SiteProxy<AmazonConnectGRStreamsSiteConfig> {
     msg: ChildConnectionEnabledDownstreamMessage,
   ): void {
     switch (msg.type) {
+      // The global resiliency proxy owns the requests and the subscriptions, so
+      // whatever answers one of those belongs to it rather than to this proxy
       case "response":
       case "publish":
       case "error":
+      case "requestTimeoutOverride":
         this.relayToGlobalResiliencyProxy(msg);
         break;
       default:

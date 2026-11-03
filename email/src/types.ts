@@ -1,4 +1,4 @@
-export type EmailContact = {
+export interface EmailContact {
   contactId: string;
   contactArn: string;
 
@@ -61,30 +61,30 @@ export type EmailContact = {
    * The message type for a contact. This value could be undefined if this segment attribute is not set explicitly during contact creation.
    */
   messageType?: MessageType;
-};
+}
 
 export type TrafficType = "REPLY_TO_CLOSED";
 
 export type MessageType = "FORWARD" | "REPLY_TO_CLOSED";
 
-export type EmailContactId = {
+export interface EmailContactId {
   contactId: string;
-};
+}
 
-export type EmailAddress = {
+export interface EmailAddress {
   emailAddress: string;
   displayName?: string;
-};
+}
 
 /**
  * @see FileClient use the FileClient to retrieve files from Amazon Connect
  */
-export type EmailArtifactLocation = {
+export interface EmailArtifactLocation {
   fileId: string;
   associatedResourceArn: string;
-};
+}
 
-export type EmailThreadContact = {
+export interface EmailThreadContact {
   contactId: string;
   contactArn: string;
 
@@ -96,9 +96,9 @@ export type EmailThreadContact = {
 
   initiationTimestamp: Date;
   disconnectTimestamp: Date | undefined;
-};
+}
 
-export type DraftEmailContact = {
+export interface DraftEmailContact {
   /**
    * An array of destination email addresses.
    *
@@ -129,9 +129,9 @@ export type DraftEmailContact = {
   cc?: EmailAddress[];
 
   contactId: string;
-};
+}
 
-export type EmailContent = {
+export interface EmailContent {
   /**
    * Subject of the email. This must NOT be empty
    */
@@ -145,8 +145,8 @@ export type EmailContent = {
   /**
    * Email body type
    */
-  bodyType: "text/plain" | "text/html";
-};
+  bodyType: EmailBodyContentType;
+}
 
 /**
  * Creating an outbound email contact.
@@ -158,7 +158,7 @@ export type CreateDraftEmailContact =
 /**
  * This outbound email is being sent in response to an incoming email (contact).
  */
-export type CreateAgentReplyContact = CreateDraftEmailContactBase & {
+export interface CreateAgentReplyContact extends CreateDraftEmailContactBase {
   initiationMethod: "AGENT_REPLY";
 
   /**
@@ -166,68 +166,68 @@ export type CreateAgentReplyContact = CreateDraftEmailContactBase & {
    * must be an email contact
    */
   relatedContactId: string;
-};
+}
 
 /**
  * This outbound email contact is the start of a new email conversation.
  */
-export type CreateNewConversationContact = CreateDraftEmailContactBase & {
+export interface CreateNewConversationContact
+  extends CreateDraftEmailContactBase {
   initiationMethod: "OUTBOUND";
 
   /**
    * Optional reason for starting the new email conversation.
    */
   relatedContactId?: string;
-};
+}
 
-type CreateDraftEmailContactBase = Attributable &
-  Referenceable & {
-    /**
-     * An outbound email contact can have one of two initiation methods: "AGENT_REPLY" or "OUTBOUND".
-     *
-     * "AGENT_REPLY" - This outbound email is being sent in response to an incoming email (contact).
-     *
-     * The related inbound email's contact id must be provided in the relatedContactId field.
-     * The related contact must be an email contact.
-     *
-     * "OUTBOUND" - This outbound email is the start of a new email conversation.
-     *
-     * It may optionally be related to another contact of any type via the relatedContactId field.
-     */
-    initiationMethod: "AGENT_REPLY" | "OUTBOUND";
+interface CreateDraftEmailContactBase extends Attributable, Referenceable {
+  /**
+   * An outbound email contact can have one of two initiation methods: "AGENT_REPLY" or "OUTBOUND".
+   *
+   * "AGENT_REPLY" - This outbound email is being sent in response to an incoming email (contact).
+   *
+   * The related inbound email's contact id must be provided in the relatedContactId field.
+   * The related contact must be an email contact.
+   *
+   * "OUTBOUND" - This outbound email is the start of a new email conversation.
+   *
+   * It may optionally be related to another contact of any type via the relatedContactId field.
+   */
+  initiationMethod: "AGENT_REPLY" | "OUTBOUND";
 
-    /**
-     * Length of time before an unsent contact expires.
-     *
-     * minimum - 1 minute
-     * maximum - 1 week
-     * default - 12 hours
-     */
-    expiryDurationInMinutes?: number;
+  /**
+   * Length of time before an unsent contact expires.
+   *
+   * minimum - 1 minute
+   * maximum - 1 week
+   * default - 12 hours
+   */
+  expiryDurationInMinutes?: number;
 
-    /**
-     * MessageType for the email contact
-     *
-     * "REPLY_TO_CLOSED" - reply to closed email contact
-     * "FORWARD" - forward email contact
-     * */
-    messageType?: MessageType;
-  };
+  /**
+   * MessageType for the email contact
+   *
+   * "REPLY_TO_CLOSED" - reply to closed email contact
+   * "FORWARD" - forward email contact
+   * */
+  messageType?: MessageType;
+}
 
-export type Attributable = {
+export interface Attributable {
   attributes?: Record<string, string>;
-};
+}
 
-export type Referenceable = {
+export interface Referenceable {
   references?: {
     [refKey: string]: {
       type: string;
       value: string;
     };
   };
-};
+}
 
-export type GetEmailThreadParams = {
+export interface GetEmailThreadParams {
   /**
    * The contact association id to get the thread for.
    */
@@ -241,7 +241,7 @@ export type GetEmailThreadParams = {
   maxResults?: number;
 
   nextToken?: string;
-};
+}
 
 export interface FromEmailAddress extends EmailAddress {
   /**
@@ -260,7 +260,7 @@ export interface FromEmailAddress extends EmailAddress {
   isDefaultOutboundEmail?: boolean;
 }
 
-export type ListFromEmailAddressesParams = {
+export interface ListFromEmailAddressesParams {
   /**
    * The contact ID to retrieve email addresses.
    */
@@ -271,9 +271,14 @@ export type ListFromEmailAddressesParams = {
    * Default maxResults is 50. Maximum value of 50.
    */
   maxResults?: number;
-  
+
   /**
-   * The token for the next set of results returned in the previous response 
+   * The token for the next set of results returned in the previous response
    */
   nextToken?: string;
-};
+}
+
+/**
+ * The content type of an email body.
+ */
+export type EmailBodyContentType = "text/html" | "text/plain";

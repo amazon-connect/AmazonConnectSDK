@@ -31,6 +31,7 @@ export type {
   MetricMessage,
   PublishMessage,
   RequestMessage,
+  RequestTimeoutOverrideMessage,
   ResponseMessage,
   SubscribeMessage,
   UnsubscribeMessage,

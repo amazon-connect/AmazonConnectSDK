@@ -1,17 +1,24 @@
 import { ConnectLogger, LogProvider } from "../logging";
-import { RequestMessage, ResponseMessage } from "../messaging";
+import {
+  RequestMessage,
+  RequestTimeoutOverrideMessage,
+  ResponseMessage,
+} from "../messaging";
+import { ConnectMetricRecorder, MetricProvider } from "../metric";
 import {
   createRequestHandler,
-  ResponseHandler,
+  RequestControl,
 } from "./request-handler-factory";
 import { ConnectResponseData, RequestId } from "./request-handlers";
 
 export class RequestManager {
-  private readonly requestMap: Map<RequestId, ResponseHandler>;
+  private readonly requestMap: Map<RequestId, RequestControl>;
   private readonly logger: ConnectLogger;
+  private readonly provider: LogProvider & MetricProvider;
 
-  constructor(provider: LogProvider) {
+  constructor(provider: LogProvider & MetricProvider) {
     this.requestMap = new Map();
+    this.provider = provider;
     this.logger = new ConnectLogger({
       provider,
       source: "core.requestManager",
@@ -25,7 +32,7 @@ export class RequestManager {
 
     return createRequestHandler(
       request,
-      (handler) => this.requestMap.set(requestId, handler),
+      (control) => this.requestMap.set(requestId, control),
       ({ request, timeoutMs }) => this.handleTimeout(request, timeoutMs),
     );
   }
@@ -33,9 +40,9 @@ export class RequestManager {
   processResponse(response: ResponseMessage): void {
     const { requestId } = response;
 
-    const handler = this.requestMap.get(requestId);
+    const control = this.requestMap.get(requestId);
 
-    if (!handler) {
+    if (!control) {
       // The proxy is implemented such that this should never happen
       this.logger.error("Returned a response message with no handler", {
         message: response,
@@ -43,8 +50,61 @@ export class RequestManager {
       return;
     }
 
-    handler(response);
+    control.handleResponse(response);
     this.requestMap.delete(requestId);
+  }
+
+  /**
+   * Applies the timeout the subject named for one in flight request.
+   *
+   * A requestId the manager no longer tracks has nothing left to time out,
+   * which covers both a request that already answered and one that already
+   * timed out. That case only reports itself and takes no other action.
+   */
+  processRequestTimeoutOverride(msg: RequestTimeoutOverrideMessage): void {
+    const { requestId, namespace, command, overrideTimeoutMs } = msg;
+
+    const control = this.requestMap.get(requestId);
+
+    if (!control) {
+      this.logger.warn("Request to override timeout was not found", {
+        requestId,
+        namespace,
+        command,
+        overrideTimeoutMs,
+      });
+
+      new ConnectMetricRecorder({
+        namespace,
+        provider: this.provider,
+      }).recordCount("RequestTimeoutUpdateNotFound", 1, {
+        dimensions: { RequestCommand: command },
+      });
+
+      return;
+    }
+
+    try {
+      control.overrideTimeout(overrideTimeoutMs);
+    } catch (error) {
+      // The request refused the duration and kept the one it already had, so
+      // there is nothing to do beyond reporting the refusal.
+      this.logger.error("Request timeout override was refused", {
+        requestId,
+        namespace,
+        command,
+        overrideTimeoutMs,
+        error,
+      });
+      return;
+    }
+
+    this.logger.debug("Applied a request timeout override", {
+      requestId,
+      namespace,
+      command,
+      overrideTimeoutMs,
+    });
   }
 
   private handleTimeout(request: RequestMessage, timeoutMs: number): void {

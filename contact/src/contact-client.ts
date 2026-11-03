@@ -12,7 +12,9 @@ import { ContactLifecycleTopicKey, ContactTopicKey } from "./topic-keys";
 import {
   AddParticipantResult,
   AgentQuickConnect,
+  AttributeDetail,
   ContactAttributeFilter,
+  ContactAttributeKey,
   ContactChannelType,
   ContactClearedHandler,
   ContactConnectedHandler,
@@ -25,7 +27,11 @@ import {
   ContactPendingHandler,
   ContactStartingAcwHandler,
   ContactType,
+  GetAllContactAttributesRequest,
   GetAttributesRequest,
+  GetContactAttributeRequest,
+  GetContactAttributeResult,
+  GetContactAttributesRequest,
   GetPreviewConfigurationResponse,
   InstanceDetails,
   ListContactsResult,
@@ -68,10 +74,84 @@ export class ContactClient extends ConnectClientWithOptionalConfig {
   }
 
   // requests
+  /**
+   * Retrieves every attribute on a contact.
+   *
+   * @param contactId - The unique identifier for the contact
+   * @returns Promise resolving to a map of attribute key to value. An attribute
+   * whose value is unset is present with an empty string.
+   */
+  getAllContactAttributes(contactId: string): Promise<Record<string, string>> {
+    const requestData: GetAllContactAttributesRequest = { contactId };
+
+    return this.context.proxy.request(
+      ContactRoutes.getAllContactAttributes,
+      requestData,
+    );
+  }
+
+  /**
+   * Retrieves the requested attributes on a contact.
+   *
+   * @param contactId - The unique identifier for the contact
+   * @param attributes - The attribute keys to retrieve
+   * @returns Promise resolving to a map of attribute key to value, containing
+   * only the requested keys that exist on the contact. An attribute whose value
+   * is unset is present with an empty string.
+   */
+  getContactAttributes(
+    contactId: string,
+    attributes: ContactAttributeKey[],
+  ): Promise<Record<string, string>> {
+    const requestData: GetContactAttributesRequest = {
+      contactId,
+      attributes,
+    };
+
+    return this.context.proxy.request(
+      ContactRoutes.getContactAttributes,
+      requestData,
+    );
+  }
+
+  /**
+   * Retrieves a single attribute value from a contact.
+   *
+   * @param contactId - The unique identifier for the contact
+   * @param attribute - The attribute key to retrieve
+   * @returns Promise resolving to the attribute value, or `undefined` when the
+   * contact has no such attribute
+   */
+  async getContactAttribute(
+    contactId: string,
+    attribute: ContactAttributeKey,
+  ): Promise<string | undefined> {
+    const requestData: GetContactAttributeRequest = {
+      contactId,
+      attribute,
+    };
+
+    const { value } =
+      await this.context.proxy.request<GetContactAttributeResult>(
+        ContactRoutes.getContactAttribute,
+        requestData,
+      );
+
+    return value;
+  }
+
+  /**
+   * @deprecated Use `getContactAttributes` for specific keys, or
+   * `getAllContactAttributes` in place of the `"*"` filter.
+   *
+   * Each key holds an `AttributeDetail` object rather than a plain string
+   * value. Read `.value` to get the string, or use one of the replacements
+   * above, which return plain strings.
+   */
   getAttributes(
     contactId: string,
     attributes: ContactAttributeFilter,
-  ): Promise<Record<string, string>> {
+  ): Promise<Record<string, AttributeDetail>> {
     const requestData: GetAttributesRequest = {
       contactId,
       attributes,
@@ -80,10 +160,18 @@ export class ContactClient extends ConnectClientWithOptionalConfig {
     return this.context.proxy.request(ContactRoutes.getAttributes, requestData);
   }
 
+  /**
+   * @deprecated Use `getContactAttribute`.
+   *
+   * Hands back the `AttributeDetail` object for the key rather than a plain
+   * string, and `undefined` when the contact has no such attribute. Read
+   * `.value` to get the string, or use `getContactAttribute`, which returns the
+   * string directly.
+   */
   async getAttribute(
     contactId: string,
     attribute: string,
-  ): Promise<string | undefined> {
+  ): Promise<AttributeDetail | undefined> {
     const result = await this.getAttributes(contactId, [attribute]);
     return result[attribute];
   }
