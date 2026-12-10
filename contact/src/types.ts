@@ -1,6 +1,6 @@
 import { SubscriptionHandler } from "@amazon-connect/core";
 
-import { ParticipantState } from "./states";
+import { ContactState, ParticipantState } from "./states";
 
 export interface AgentState {
   agentStateARN?: AgentStateARN;
@@ -107,6 +107,21 @@ export type GetAttributesRequest = {
 };
 
 export type ContactType = string;
+
+/** Contact initiation method types. */
+export type InitiationMethod =
+  | "inbound"
+  | "outbound"
+  | "transfer"
+  | "queue_transfer"
+  | "callback"
+  | "api"
+  | "disconnect"
+  | "webrtc_api"
+  | "agent_reply"
+  | "flow"
+  | "internal"
+  | (string & {});
 
 export interface BaseContactLifecycleEvent {
   contactId: string;
@@ -250,7 +265,8 @@ export type QueueARN = string;
 export type QuickConnect =
   | AgentQuickConnect
   | QueueQuickConnect
-  | PhoneNumberQuickConnect;
+  | PhoneNumberQuickConnect
+  | FlowQuickConnect;
 
 export type AgentQuickConnect = {
   type: "agent";
@@ -269,6 +285,17 @@ export type PhoneNumberQuickConnect = {
   endpointARN: string;
   name: string;
   phoneNumber: string;
+};
+
+/**
+ * A quick connect that starts an agent-initiated flow on a chat contact, such as
+ * sending a form to the customer. Use it with `addParticipant`; it cannot be
+ * used with `transfer`.
+ */
+export type FlowQuickConnect = {
+  type: "flow";
+  endpointARN: string;
+  name: string;
 };
 
 export type AddParticipantResult = {
@@ -351,17 +378,17 @@ export interface ContactData {
   queue: Queue;
 }
 
-/**
- * @deprecated Use ContactData interface instead. This type will be removed in a future version.
- */
-export type CoreContactData = Omit<ContactData, "queue">;
+  /**
+   * @deprecated Use ContactData interface instead. This type will be removed in a future version.
+   */
+  export type CoreContactData = Omit<ContactData, "queue">;
 
-// TEMPORARY CHANGE: Using CoreContactData[] instead of ContactData[]
-// TODO: This is a temporary measure while module changes are being implemented
-// Once the contact module is updated to properly support ContactData type,
-// this should be changed back to ContactData[] and CoreContactData (which is
-// already marked deprecated) should be removed from the codebase
-export type ListContactsResult = CoreContactData[];
+  // TEMPORARY CHANGE: Using CoreContactData[] instead of ContactData[]
+  // TODO: This is a temporary measure while module changes are being implemented
+  // Once the contact module is updated to properly support ContactData type,
+  // this should be changed back to ContactData[] and CoreContactData (which is
+  // already marked deprecated) should be removed from the codebase
+  export type ListContactsResult = CoreContactData[];
 
 /**
  * Event data for participant added notifications.
@@ -405,6 +432,25 @@ export interface ParticipantStateChanged {
  * Handler function for participant state change events.
  */
 export type ParticipantStateChangedHandler = SubscriptionHandler<ParticipantStateChanged>;
+
+/**
+ * Event data for contact state change notifications.
+ */
+export interface ContactStateChanged {
+  /** The identifier of the contact that changed state */
+  contactId: string;
+  /** The new state of the contact */
+  state: ContactState;
+  /** Last received state from the snapshot */
+  previous?: {
+    state: ContactState;
+  };
+}
+
+/**
+ * Handler function for contact state change events.
+ */
+export type ContactStateChangedHandler = SubscriptionHandler<ContactStateChanged>;
 
 /**
  * Connection health status indicating the current state of the agent's

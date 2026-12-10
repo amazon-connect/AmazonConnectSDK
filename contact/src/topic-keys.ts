@@ -23,4 +23,5 @@ export enum ContactTopicKey {
   ParticipantAdded = "contact/participantAdded",
   ParticipantDisconnected = "contact/participantDisconnected",
   ParticipantStateChanged = "contact/participantStateChanged",
+  ContactStateChanged = "contact/contactStateChanged",
 }

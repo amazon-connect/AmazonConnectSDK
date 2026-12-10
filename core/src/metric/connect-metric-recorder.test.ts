@@ -699,3 +699,46 @@ describe("When ConnectMetricRecorder is created with both globalDimensions and g
     });
   });
 });
+
+describe("When startDurationCounter is called with performanceMeasure", () => {
+  afterEach(jest.restoreAllMocks);
+
+  test("should pass the option to the duration recorder, which writes the measure", () => {
+    const performanceMock = mock<typeof performance>();
+    performanceMock.now
+      .mockReturnValueOnce(1000.25)
+      .mockReturnValueOnce(1100.75);
+    jest.replaceProperty(globalThis, "performance", performanceMock);
+    const sut = new ConnectMetricRecorder({
+      namespace: testSource,
+      provider: providerMock,
+    });
+
+    sut
+      .startDurationCounter(testMetricName, {
+        dimensions: testDimensions,
+        performanceMeasure: true,
+      })
+      .stopDurationCounter();
+
+    expect(performanceMock.measure).toHaveBeenCalledWith(
+      `connect.span.${testMetricName}`,
+      {
+        start: 1000.25,
+        end: 1100.75,
+        detail: { metricName: testMetricName },
+      },
+    );
+    expect(proxyMock.sendMetric).toHaveBeenCalledWith({
+      metricData: {
+        metricName: testMetricName,
+        unit: "Milliseconds",
+        value: 101,
+        dimensions: testDimensions,
+        optionalDimensions: undefined,
+      },
+      time: new Date(testTimeStamp),
+      namespace: testSource,
+    });
+  });
+});

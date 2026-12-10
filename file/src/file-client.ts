@@ -97,6 +97,12 @@ export class FileClient extends ConnectClientWithOptionalConfig {
   /**
    * Retrieve an S3 url for the file. Also includes file metadata.
    *
+   * Global routing: a file is served only in the Region of the contact it is
+   * attached to, so set `attachment.associatedResourceArn` to the contact ARN
+   * in that Region. For a closed contact in the other Region of the instance
+   * pair, an agent whose access comes from `MyContacts.View` is also denied
+   * the file outside that Region.
+   *
    * @param {Object} request the request data
    * @param {Attachment} request.attachment the attachment to get the url for
    * @param {string} [request.activeContactId] the contact the agent is actively handling; omit for closed/historical contacts

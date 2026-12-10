@@ -29,6 +29,18 @@ export type Unit = "Count" | "Milliseconds";
 export type MetricOptions = {
   dimensions?: Record<string, string>;
   optionalDimensions?: Record<string, string>;
+  /**
+   * Also write a `performance.measure` when a duration counter started with
+   * these options stops, so a browser performance trace can show the
+   * duration as a span. Off by default. Counts ignore this option.
+   *
+   * The measure is named `connect.span.<metricName>`. It starts at the
+   * counter's start reading and ends at the stop reading that sets the
+   * published duration. Its `detail` holds only `{ metricName }`, so no
+   * dimension value enters the trace. The measure is cleared from the
+   * performance buffer right after it is written.
+   */
+  performanceMeasure?: boolean;
 };
 
 /**

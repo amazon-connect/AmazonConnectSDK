@@ -52,5 +52,9 @@ export enum ContactRoutes {
   getParticipantState = "contact/getParticipantState",
   disconnectParticipant = "contact/disconnectParticipant",
   getContact = "contact/getContact",
+  getContactState = "contact/getContactState",
   listContacts = "contact/listContacts",
+  getInitiationMethod = "contact/getInitiationMethod",
+  pauseContact = "contact/pauseContact",
+  resumeContact = "contact/resumeContact",
 }

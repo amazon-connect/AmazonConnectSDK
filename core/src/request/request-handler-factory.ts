@@ -40,22 +40,71 @@ export interface RequestControl {
 
 const DEFAULT_TIMEOUT_MS = 30 * 1000;
 
+/**
+ * A timer that runs this long after it was due did not run when it was due:
+ * the page was paused in between (a frozen or sleeping tab, a suspended
+ * machine), and anything the subject sent meanwhile is still queued behind
+ * the timer callback. A background tab that keeps running fires timers
+ * within about a second, apart from long chains of nested timers.
+ */
+const PAUSED_PAGE_SLACK_MS = 2 * 1000;
+
+/**
+ * How long a request whose timer ran late stays open once the page runs
+ * again, so the answer queued behind the timer can land. The subject either
+ * answered during the pause or, when it was paused too, answers once its own
+ * backlog from the pause has drained; a subject that is really gone still
+ * times out, this much later.
+ */
+const PAUSED_PAGE_GRACE_MS = 5 * 1000;
+
 export function createRequestHandler<TResponse extends ConnectResponseData>(
   request: RequestMessage,
   onStart: (control: RequestControl) => void,
   onTimeout: (details: { timeoutMs: number; request: RequestMessage }) => void,
+  onPausedPage?: (details: {
+    timeoutMs: number;
+    lateMs: number;
+    graceMs: number;
+    request: RequestMessage;
+  }) => void,
 ): Promise<TResponse> {
   return new Promise<TResponse>((resolve, reject) => {
     let isTimedOut = false;
     let timeoutMs = DEFAULT_TIMEOUT_MS;
 
-    const startTimeout = () =>
-      setTimeout(() => {
-        onTimeout({ timeoutMs, request });
-        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
-        reject(formatClientTimeoutError(request, timeoutMs));
-        isTimedOut = true;
+    const timeOut = () => {
+      onTimeout({ timeoutMs, request });
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+      reject(formatClientTimeoutError(request, timeoutMs));
+      isTimedOut = true;
+    };
+
+    const startTimeout = () => {
+      // Wall clock, deliberately: a monotonic clock may stand still while the
+      // machine sleeps, and that is one of the pauses this has to notice.
+      const dueAt = Date.now() + timeoutMs;
+
+      return setTimeout(() => {
+        const lateMs = Date.now() - dueAt;
+
+        if (lateMs < PAUSED_PAGE_SLACK_MS) {
+          timeOut();
+          return;
+        }
+
+        // The page did not run when this timer was due, so the subject's
+        // answer may be sitting in the queue right behind this callback. Hold
+        // the request open for one grace, once per wait, before failing it.
+        timeout = setTimeout(timeOut, PAUSED_PAGE_GRACE_MS);
+        onPausedPage?.({
+          timeoutMs,
+          lateMs,
+          graceMs: PAUSED_PAGE_GRACE_MS,
+          request,
+        });
       }, timeoutMs);
+    };
 
     let timeout = startTimeout();
 

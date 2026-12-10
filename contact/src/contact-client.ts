@@ -7,7 +7,7 @@ import {
 
 import { contactNamespace } from "./namespace";
 import { ContactRoutes } from "./routes";
-import { ParticipantState } from "./states";
+import { ContactState, ParticipantState } from "./states";
 import { ContactLifecycleTopicKey, ContactTopicKey } from "./topic-keys";
 import {
   AddParticipantResult,
@@ -26,6 +26,7 @@ import {
   ContactMissedHandler,
   ContactPendingHandler,
   ContactStartingAcwHandler,
+  ContactStateChangedHandler,
   ContactType,
   GetAllContactAttributesRequest,
   GetAttributesRequest,
@@ -33,6 +34,7 @@ import {
   GetContactAttributeResult,
   GetContactAttributesRequest,
   GetPreviewConfigurationResponse,
+  InitiationMethod,
   InstanceDetails,
   ListContactsResult,
   ParticipantAddedHandler,
@@ -445,8 +447,34 @@ export class ContactClient extends ConnectClientWithOptionalConfig {
       contactId,
     });
   }
-  
-  async isPreviewMode(contactId: string): Promise<boolean> {
+
+  /**
+   * Pauses an in-progress task or email contact. Backed by the Amazon Connect
+   * `PauseContact` API. Pausing is only supported for task and email contacts.
+   *
+   * @param contactId - The unique identifier for the contact to pause
+   * @returns Promise resolving once the contact has been paused
+   */
+  pauseContact(contactId: string): Promise<void> {
+    return this.context.proxy.request<void>(ContactRoutes.pauseContact, {
+      contactId,
+    });
+  }
+
+  /**
+   * Resumes a previously paused task or email contact. Backed by the Amazon
+   * Connect `ResumeContact` API.
+   *
+   * @param contactId - The unique identifier for the contact to resume
+   * @returns Promise resolving once the contact has been resumed
+   */
+  resumeContact(contactId: string): Promise<void> {
+    return this.context.proxy.request<void>(ContactRoutes.resumeContact, {
+      contactId,
+    });
+  }
+
+    async isPreviewMode(contactId: string): Promise<boolean> {
     const response: Record<string, boolean> = await this.context.proxy.request(
       ContactRoutes.isPreviewMode,
       { contactId },
@@ -543,11 +571,37 @@ export class ContactClient extends ConnectClientWithOptionalConfig {
   }
 
   /**
+   * Retrieves the current state of a specific contact.
+   * @param contactId - The unique identifier for the contact
+   * @returns The current contact state
+   */
+  getContactState(contactId: string): Promise<ContactState> {
+    return this.context.proxy.request(ContactRoutes.getContactState, {
+      contactId,
+    });
+  }
+
+  /**
    * Lists all contacts for the current agent.
    * @returns Promise resolving to array of contact information
    */
   listContacts(): Promise<ListContactsResult> {
     return this.context.proxy.request(ContactRoutes.listContacts);
+  }
+
+  /**
+   * Retrieves how a contact was initiated, such as an inbound call, an outbound call, or a
+   * transfer. New initiation methods may be added, so treat an unrecognized value as valid
+   * rather than assuming the documented set is exhaustive.
+   *
+   * @param contactId - The unique identifier for the contact.
+   * @returns The contact's initiation method.
+   */
+  async getInitiationMethod(contactId: string): Promise<InitiationMethod> {
+    const { initiationMethod } = await this.context.proxy.request<{
+      initiationMethod: InitiationMethod;
+    }>(ContactRoutes.getInitiationMethod, { contactId });
+    return initiationMethod;
   }
 
   /**
@@ -648,6 +702,36 @@ export class ContactClient extends ConnectClientWithOptionalConfig {
         key: ContactTopicKey.ParticipantStateChanged,
         parameter: participantId,
       },
+      handler,
+    );
+  }
+
+  /**
+   * Subscribes to contact state change events.
+   * @param handler - Event handler function to call when contact state changes
+   * @param contactId - Optional contact ID to filter events for a specific contact
+   */
+  onContactStateChanged(
+    handler: ContactStateChangedHandler,
+    contactId?: string,
+  ): void {
+    this.context.proxy.subscribe(
+      { key: ContactTopicKey.ContactStateChanged, parameter: contactId },
+      handler,
+    );
+  }
+
+  /**
+   * Unsubscribes from contact state change events.
+   * @param handler - Event handler function to remove
+   * @param contactId - Optional contact ID to unsubscribe from specific contact events
+   */
+  offContactStateChanged(
+    handler: ContactStateChangedHandler,
+    contactId?: string,
+  ): void {
+    this.context.proxy.unsubscribe(
+      { key: ContactTopicKey.ContactStateChanged, parameter: contactId },
       handler,
     );
   }

@@ -177,6 +177,74 @@ describe("when a request times out on the client", () => {
   });
 });
 
+describe("for a request whose timer ran late on a paused page", () => {
+  let control: RequestControl;
+  let pausedPageAction: (details: {
+    timeoutMs: number;
+    lateMs: number;
+    graceMs: number;
+    request: RequestMessage;
+  }) => void;
+  const requestMsg = {
+    type: "request",
+    requestId,
+    namespace: "test-namespace",
+    command: "test-command",
+  } as RequestMessage;
+
+  beforeAll(() => {
+    jest.resetAllMocks();
+    sut = new RequestManager(logProvider);
+    control = createControl();
+    logger = LoggerMock.mock.instances[0];
+
+    mocked(createRequestHandler).mockReturnValueOnce(Promise.resolve());
+
+    void sut.processRequest(requestMsg);
+
+    const [_requestSentToHandler, onStart, _onTimeout, onPausedPage] =
+      mocked(createRequestHandler).mock.calls[0];
+    onStart(control);
+    pausedPageAction = onPausedPage!;
+  });
+
+  test("should warn on the console and keep the request", () => {
+    const details = {
+      request: requestMsg,
+      timeoutMs: 30000,
+      lateMs: 125000,
+      graceMs: 5000,
+    };
+
+    pausedPageAction(details);
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.error).not.toHaveBeenCalled();
+    const [, logDetails, logOptions] = logger.warn.mock.calls[0];
+    expect(logDetails).toEqual({
+      requestId,
+      namespace: requestMsg.namespace,
+      command: requestMsg.command,
+      timeoutMs: details.timeoutMs,
+      lateMs: details.lateMs,
+      graceMs: details.graceMs,
+    });
+    expect(logOptions).toEqual({ duplicateMessageToConsole: true });
+  });
+
+  test("should still hand the answer to the handler", () => {
+    const responseMsg = {
+      type: "response",
+      requestId,
+    } as ResponseMessage;
+
+    sut.processResponse(responseMsg);
+
+    expect(control.handleResponse).toHaveBeenCalledWith(responseMsg);
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+});
+
 describe("when a request timeout override is received", () => {
   const overrideMsg: RequestTimeoutOverrideMessage = {
     type: "requestTimeoutOverride",

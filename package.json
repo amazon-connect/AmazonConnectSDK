@@ -1,6 +1,6 @@
 {
   "name": "@amazon-connect/sdk",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "description": "",
   "scripts": {
     "build": "nx run-many -t build:cjs build:esm --parallel=8 --nxBail=true --output-style=stream",
@@ -12,9 +12,8 @@
     "lint": "nx run-many -t lint --parallel=8 --nxBail=true --output-style=stream",
     "prepare": "husky",
     "prepublishOnly": "npm run lint",
-    "release": "npm run build && npm run test && npm run test-report",
+    "release": "npm run build && npm run test",
     "test": "nx run-many -t test --parallel=8 --nxBail=true --output-style=stream",
-    "test-report": "node test-report.js",
     "prepack": "nx run-many -t prepack --parallel=8 --nxBail=true --output-style=stream"
   },
   "devDependencies": {
@@ -54,6 +53,8 @@
     "site",
     "site-streams",
     "app-controller",
+    "app-manager",
+    "app-manager-agent",
     "contact",
     "voice",
     "file",
@@ -62,10 +63,8 @@
     "user",
     "message-template",
     "quick-responses",
-    "activity",
-    "app-manager",
-    "app-manager-agent",
     "ai-agents",
+    "activity",
     "extensibility",
     "contact-ui"
   ]

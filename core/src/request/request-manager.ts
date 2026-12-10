@@ -34,6 +34,8 @@ export class RequestManager {
       request,
       (control) => this.requestMap.set(requestId, control),
       ({ request, timeoutMs }) => this.handleTimeout(request, timeoutMs),
+      ({ request, timeoutMs, lateMs, graceMs }) =>
+        this.handlePausedPage(request, timeoutMs, lateMs, graceMs),
     );
   }
 
@@ -117,5 +119,33 @@ export class RequestManager {
       command,
       timeoutMs,
     });
+  }
+
+  /**
+   * Reports a request whose timer ran well after it was due because the page
+   * was paused in between. The request stays tracked while it is held open
+   * for the grace: it either completes as usual or reaches
+   * {@link handleTimeout} when the grace runs out.
+   */
+  private handlePausedPage(
+    request: RequestMessage,
+    timeoutMs: number,
+    lateMs: number,
+    graceMs: number,
+  ): void {
+    const { requestId, namespace, command } = request;
+
+    this.logger.warn(
+      "Request timer ran late on a paused page, holding the request open",
+      {
+        requestId,
+        namespace,
+        command,
+        timeoutMs,
+        lateMs,
+        graceMs,
+      },
+      { duplicateMessageToConsole: true },
+    );
   }
 }

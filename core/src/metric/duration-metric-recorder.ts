@@ -15,6 +15,7 @@ export class DurationMetricRecorder {
   private readonly unit: Unit = "Milliseconds";
   private readonly dimensions: Record<string, string>;
   private readonly optionalDimensions: Record<string, string>;
+  private readonly performanceMeasure: boolean;
 
   /**
    * Constructor for DurationMetricRecorder
@@ -22,6 +23,7 @@ export class DurationMetricRecorder {
    * @param {string} metricName - The name of the duration metric
    * @param {Record<string, string>} dimensions - The dimensions of the duration metric with keys and values (optional)
    * @param {Record<string, string>} optionalDimensions - The optional dimensions of the duration metric with keys and values (optional)
+   * @param {boolean} performanceMeasure - Also write a `performance.measure` when the counter stops (optional, off by default)
    */
   constructor({
     sendMetric,
@@ -39,6 +41,7 @@ export class DurationMetricRecorder {
     this.optionalDimensions = metricOptions?.optionalDimensions
       ? metricOptions.optionalDimensions
       : {};
+    this.performanceMeasure = metricOptions?.performanceMeasure === true;
   }
 
   /**
@@ -61,13 +64,19 @@ export class DurationMetricRecorder {
    * A transform that throws propagates to the caller and no metric is emitted,
    * so keep it simple and side-effect free.
    *
+   * A counter started with `performanceMeasure` also writes its
+   * `connect.span.<metricName>` measure once the metric is sent. A missing or
+   * failing `performance.measure` changes neither the metric nor the result.
+   *
    * @param {StopDurationCounterOptions} options - Emit-time overrides (optional)
    * @returns {durationCount: number} - The duration being recorded
    */
   stopDurationCounter(options?: StopDurationCounterOptions): {
     duration: number;
   } {
-    const durationResult = Math.round(performance.now() - this.startTime);
+    // One reading sets both the published duration and the measure's end.
+    const endTime = performance.now();
+    const durationResult = Math.round(endTime - this.startTime);
     // Resolve before emitting so a throwing transform cannot emit a
     // half-transformed metric.
     const optionalDimensions = options?.optionalDimensions
@@ -81,6 +90,29 @@ export class DurationMetricRecorder {
       dimensions: this.dimensions,
       optionalDimensions,
     });
+    if (this.performanceMeasure) {
+      this.writePerformanceMeasure(endTime);
+    }
     return { duration: durationResult };
+  }
+
+  /**
+   * Write the `connect.span.<metricName>` measure over the published reading,
+   * then clear it by name so long sessions do not grow the performance buffer.
+   */
+  private writePerformanceMeasure(endTime: number): void {
+    const measureName = `connect.span.${this.metricName}`;
+    try {
+      performance.measure(measureName, {
+        start: this.startTime,
+        end: endTime,
+        // A trace file carries `detail`, so it must never hold dimensions.
+        detail: { metricName: this.metricName },
+      });
+      performance.clearMeasures(measureName);
+    } catch {
+      // The metric is already sent. A missing or throwing User Timing API
+      // must not reach the caller.
+    }
   }
 }

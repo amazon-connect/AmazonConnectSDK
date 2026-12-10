@@ -5,7 +5,7 @@ import { SetIframeOptions } from "../app";
 import { StateChangeResult } from "../types";
 import { HostStateManager } from "./host-state-manager";
 import { applyIFrameConfig, IFrameAttributeConfig } from "./iframe-config-utils";
-import { isValidRegionalOriginPair } from "./is-valid-regional-origin-pair";
+import {isValidRegionalOriginPair} from "./is-valid-regional-origin-pair";
 import { linkConnection } from "./link-connection";
 import { isSupportedAppSource } from "./supported-app-sources";
 

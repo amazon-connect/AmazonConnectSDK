@@ -8,8 +8,10 @@ import { EmailContactEvents } from "./topic-keys";
 import {
   CreateDraftEmailContact,
   DraftEmailContact,
+  DraftEmailMessageContent,
   EmailContact,
   EmailContactId,
+  EmailMetadata,
   EmailThreadContact,
 } from "./types";
 
@@ -134,6 +136,64 @@ describe("EmailClient", () => {
         );
       }
       expect.hasAssertions();
+    });
+  });
+
+  describe("saveDraftEmail", () => {
+    const metadata: EmailMetadata = {
+      to: { emailAddress: "customer@example.com" },
+      from: { emailAddress: "agent@example.com" },
+      cc: [],
+      subject: "Re: Inquiry",
+    };
+    const message: DraftEmailMessageContent = {
+      body: "<html><body>Content</body></html>",
+      bodyType: "text/html",
+    };
+
+    test("should make proxy request with metadata and message", async () => {
+      mockProxy.request.mockResolvedValueOnce(undefined);
+
+      await emailClient.saveDraftEmail("contact-123", { metadata, message });
+
+      expect(mockProxy.request).toHaveBeenCalledWith(
+        emailNamespace,
+        EmailRoute.saveDraftEmail,
+        { contactId: "contact-123", metadata, message },
+      );
+    });
+
+    test("should make proxy request with only metadata", async () => {
+      mockProxy.request.mockResolvedValueOnce(undefined);
+
+      await emailClient.saveDraftEmail("contact-456", { metadata });
+
+      expect(mockProxy.request).toHaveBeenCalledWith(
+        emailNamespace,
+        EmailRoute.saveDraftEmail,
+        { contactId: "contact-456", metadata },
+      );
+    });
+
+    test("should make proxy request with only message", async () => {
+      mockProxy.request.mockResolvedValueOnce(undefined);
+
+      await emailClient.saveDraftEmail("contact-789", { message });
+
+      expect(mockProxy.request).toHaveBeenCalledWith(
+        emailNamespace,
+        EmailRoute.saveDraftEmail,
+        { contactId: "contact-789", message },
+      );
+    });
+
+    test("should reject when expected", async () => {
+      const testError = new Error("test error");
+      mockProxy.request.mockRejectedValueOnce(testError);
+
+      await expect(
+        emailClient.saveDraftEmail("contact-err", { metadata }),
+      ).rejects.toThrow(testError);
     });
   });
 

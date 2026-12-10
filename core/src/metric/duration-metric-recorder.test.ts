@@ -1,5 +1,7 @@
+import { mock, MockProxy } from "jest-mock-extended";
+
 import { DurationMetricRecorder } from "./duration-metric-recorder";
-import { MetricData } from "./metric-types";
+import { MetricData, MetricOptions } from "./metric-types";
 
 const mockAction = jest.fn<void, [MetricData]>();
 const testMetricName = "dummy-metric-name";
@@ -185,5 +187,155 @@ describe("stopDurationCounter optionalDimensions transform", () => {
       }),
     ).toThrow("boom");
     expect(mockAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("stopDurationCounter performanceMeasure", () => {
+  // Exact in binary, so the published duration is Math.round(100.5) = 101.
+  const startTime = 1000.25;
+  const endTime = 1100.75;
+  const measureName = `connect.span.${testMetricName}`;
+  const testError = new Error("boom");
+  const throwTestError = () => {
+    throw testError;
+  };
+
+  afterEach(jest.restoreAllMocks);
+
+  /** Replaces the global performance; now() returns the start, then the stop reading. */
+  const arrangePerformance = (performanceMock = mock<typeof performance>()) => {
+    performanceMock.now
+      .mockReturnValueOnce(startTime)
+      .mockReturnValueOnce(endTime);
+    jest.replaceProperty(globalThis, "performance", performanceMock);
+    return performanceMock;
+  };
+
+  const arrange = (metricOptions?: MetricOptions) =>
+    new DurationMetricRecorder({
+      sendMetric: mockAction,
+      metricName: testMetricName,
+      metricOptions,
+    });
+
+  test("writes one measure over the published reading, then clears it", () => {
+    const performanceMock = arrangePerformance();
+    const sut = arrange({
+      dimensions: testDimensions,
+      optionalDimensions: testDimensions,
+      performanceMeasure: true,
+    });
+
+    sut.stopDurationCounter({
+      optionalDimensions: (d) => ({ ...d, Stalled: "true" }),
+    });
+
+    expect(performanceMock.measure.mock.calls).toStrictEqual([
+      [
+        measureName,
+        {
+          start: startTime,
+          end: endTime,
+          detail: { metricName: testMetricName },
+        },
+      ],
+    ]);
+    expect(performanceMock.clearMeasures.mock.calls).toStrictEqual([
+      [measureName],
+    ]);
+    expect(performanceMock.measure.mock.invocationCallOrder[0]).toBeLessThan(
+      performanceMock.clearMeasures.mock.invocationCallOrder[0],
+    );
+  });
+
+  test("publishes Math.round(end - start) of the measure from one stop reading", () => {
+    const performanceMock = arrangePerformance();
+    const sut = arrange({ performanceMeasure: true });
+
+    const result = sut.stopDurationCounter();
+
+    expect(performanceMock.now).toHaveBeenCalledTimes(2);
+    expect(performanceMock.measure).toHaveBeenCalledWith(measureName, {
+      start: startTime,
+      end: endTime,
+      detail: { metricName: testMetricName },
+    });
+    expect(mockAction.mock.calls[0][0].value).toBe(
+      Math.round(endTime - startTime),
+    );
+    expect(result).toEqual({ duration: 101 });
+  });
+
+  test.each<[string, MetricOptions | undefined]>([
+    ["no metric options", undefined],
+    ["the option omitted", { dimensions: testDimensions }],
+    ["performanceMeasure false", { performanceMeasure: false }],
+  ])("writes no measure with %s", (_, metricOptions) => {
+    const performanceMock = arrangePerformance();
+    const sut = arrange(metricOptions);
+
+    const result = sut.stopDurationCounter();
+
+    expect(performanceMock.measure).not.toHaveBeenCalled();
+    expect(performanceMock.clearMeasures).not.toHaveBeenCalled();
+    expect(result).toEqual({ duration: 101 });
+    expect(mockAction).toHaveBeenCalledTimes(1);
+  });
+
+  test.each<[string, () => MockProxy<typeof performance>]>([
+    [
+      "performance.measure throws",
+      () => mock<typeof performance>({ measure: throwTestError }),
+    ],
+    [
+      "performance.measure is undefined",
+      () => mock<typeof performance>({ measure: undefined }),
+    ],
+    [
+      "performance.clearMeasures throws",
+      () => mock<typeof performance>({ clearMeasures: throwTestError }),
+    ],
+    [
+      "performance.clearMeasures is undefined",
+      () => mock<typeof performance>({ clearMeasures: undefined }),
+    ],
+  ])("still sends the same metric when %s", (_, createPerformance) => {
+    arrangePerformance(createPerformance());
+    const sut = arrange({
+      dimensions: testDimensions,
+      performanceMeasure: true,
+    });
+
+    const result = sut.stopDurationCounter();
+
+    expect(result).toEqual({ duration: 101 });
+    expect(mockAction).toHaveBeenCalledTimes(1);
+    expect(mockAction).toHaveBeenCalledWith({
+      metricName: testMetricName,
+      unit: "Milliseconds",
+      value: 101,
+      dimensions: testDimensions,
+      optionalDimensions: {},
+    });
+  });
+
+  test("writes no measure when the optionalDimensions transform throws", () => {
+    const performanceMock = arrangePerformance();
+    const sut = arrange({ performanceMeasure: true });
+
+    expect(() =>
+      sut.stopDurationCounter({ optionalDimensions: throwTestError }),
+    ).toThrow(testError);
+    expect(mockAction).not.toHaveBeenCalled();
+    expect(performanceMock.measure).not.toHaveBeenCalled();
+  });
+
+  test("writes no measure when sendMetric throws", () => {
+    const performanceMock = arrangePerformance();
+    mockAction.mockImplementation(throwTestError);
+    const sut = arrange({ performanceMeasure: true });
+
+    expect(() => sut.stopDurationCounter()).toThrow(testError);
+    expect(performanceMock.measure).not.toHaveBeenCalled();
   });
 });

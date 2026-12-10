@@ -10,11 +10,19 @@ import { VoiceRoutes } from "./routes";
 import { VoiceTopicKeys } from "./topic-keys";
 import {
   CanResumeParticipantChangedHandler,
+  CanResumeSelfChangedHandler,
   CreateOutboundCallOptions,
   CreateOutboundCallResult,
   DialableCountry,
   ParticipantHoldHandler,
   ParticipantResumeHandler,
+  PhoneType,
+  PhoneTypeChangedHandler,
+  PhoneTypeRestrictionResult,
+  SelfHoldHandler,
+  SelfMutedHandler,
+  SelfResumeHandler,
+  SelfUnmutedHandler,
   VoiceEnhancementMode,
   VoiceEnhancementModeChangedHandler,
   VoiceEnhancementPaths,
@@ -276,7 +284,7 @@ export class VoiceClient extends ConnectClientWithOptionalConfig {
    * @param handler - Event handler function to call when the current user's participant is put on hold
    * @param contactId - Optional contact ID to filter events for a specific contact
    */
-  onSelfHold(handler: ParticipantHoldHandler, contactId?: string): void {
+  onSelfHold(handler: SelfHoldHandler, contactId?: string): void {
     this.context.proxy.subscribe(
       { key: VoiceTopicKeys.SelfHold, parameter: contactId },
       handler,
@@ -290,7 +298,7 @@ export class VoiceClient extends ConnectClientWithOptionalConfig {
    * @param handler - Event handler function to remove
    * @param contactId - Optional contact ID to unsubscribe from specific contact events
    */
-  offSelfHold(handler: ParticipantHoldHandler, contactId?: string): void {
+  offSelfHold(handler: SelfHoldHandler, contactId?: string): void {
     this.context.proxy.unsubscribe(
       { key: VoiceTopicKeys.SelfHold, parameter: contactId },
       handler,
@@ -305,7 +313,7 @@ export class VoiceClient extends ConnectClientWithOptionalConfig {
    * @param handler - Event handler function to call when the current user's participant is taken off hold
    * @param contactId - Optional contact ID to filter events for a specific contact
    */
-  onSelfResume(handler: ParticipantResumeHandler, contactId?: string): void {
+  onSelfResume(handler: SelfResumeHandler, contactId?: string): void {
     this.context.proxy.subscribe(
       { key: VoiceTopicKeys.SelfResume, parameter: contactId },
       handler,
@@ -319,7 +327,7 @@ export class VoiceClient extends ConnectClientWithOptionalConfig {
    * @param handler - Event handler function to remove
    * @param contactId - Optional contact ID to unsubscribe from specific contact events
    */
-  offSelfResume(handler: ParticipantResumeHandler, contactId?: string): void {
+  offSelfResume(handler: SelfResumeHandler, contactId?: string): void {
     this.context.proxy.unsubscribe(
       { key: VoiceTopicKeys.SelfResume, parameter: contactId },
       handler,
@@ -335,7 +343,7 @@ export class VoiceClient extends ConnectClientWithOptionalConfig {
    * @param contactId - Optional contact ID to filter events for a specific contact
    */
   onCanResumeSelfChanged(
-    handler: CanResumeParticipantChangedHandler,
+    handler: CanResumeSelfChangedHandler,
     contactId?: string,
   ): void {
     this.context.proxy.subscribe(
@@ -352,7 +360,7 @@ export class VoiceClient extends ConnectClientWithOptionalConfig {
    * @param contactId - Optional contact ID to unsubscribe from specific contact events
    */
   offCanResumeSelfChanged(
-    handler: CanResumeParticipantChangedHandler,
+    handler: CanResumeSelfChangedHandler,
     contactId?: string,
   ): void {
     this.context.proxy.unsubscribe(
@@ -392,6 +400,197 @@ export class VoiceClient extends ConnectClientWithOptionalConfig {
   ): void {
     this.context.proxy.unsubscribe(
       { key: VoiceTopicKeys.CanResumeParticipantChanged, parameter: participantId },
+      handler,
+    );
+  }
+
+  /**
+   * Returns whether the current user's participant is muted on a contact. Each contact has
+   * multiple participants, and this reports specifically the participant associated with the
+   * current user, allowing specification by contact rather than participant ID.
+   *
+   * @param contactId - The unique identifier for the contact.
+   */
+  async isSelfMuted(contactId: string): Promise<boolean> {
+    const { isMuted } = await this.context.proxy.request<{
+      isMuted: boolean;
+    }>(VoiceRoutes.isSelfMuted, { contactId });
+    return isMuted;
+  }
+
+  /**
+   * Sends DTMF digits during an active voice connection for IVR navigation or other telephony
+   * operations.
+   *
+   * @param contactId - The unique identifier for the contact.
+   * @param digits - The DTMF digits to send (0-9, *, #).
+   */
+  async sendDigits(contactId: string, digits: string): Promise<void> {
+    return this.context.proxy.request(VoiceRoutes.sendDigits, {
+      contactId,
+      digits,
+    });
+  }
+
+  /**
+   * Mutes the current user's participant on a contact. Each contact has multiple participants,
+   * and this mutes specifically the participant associated with the current user, allowing
+   * specification by contact rather than participant ID.
+   *
+   * @param contactId - The unique identifier for the contact.
+   */
+  async muteSelf(contactId: string): Promise<void> {
+    return this.context.proxy.request(VoiceRoutes.muteSelf, {
+      contactId,
+    });
+  }
+
+  /**
+   * Unmutes the current user's participant on a contact. Each contact has multiple participants,
+   * and this unmutes specifically the participant associated with the current user, allowing
+   * specification by contact rather than participant ID.
+   *
+   * @param contactId - The unique identifier for the contact.
+   */
+  async unmuteSelf(contactId: string): Promise<void> {
+    return this.context.proxy.request(VoiceRoutes.unmuteSelf, {
+      contactId,
+    });
+  }
+
+  /**
+   * Retrieves the deskphone extension configured for the current user.
+   *
+   * @returns The current user's deskphone extension number.
+   */
+  async getDeskPhoneExtension(): Promise<string> {
+    const { extension } = await this.context.proxy.request<{
+      extension: string;
+    }>(VoiceRoutes.getDeskPhoneExtension);
+    return extension;
+  }
+
+  /**
+   * Configures the deskphone extension for the current user. The extension is a phone number in
+   * E.164 format, such as `+12065550100`.
+   *
+   * @param extension - The deskphone extension number to set.
+   */
+  async setDeskPhoneExtension(extension: string): Promise<void> {
+    return this.context.proxy.request(VoiceRoutes.setDeskPhoneExtension, {
+      extension,
+    });
+  }
+
+  /**
+   * Whether the agent takes calls on the softphone or on a desk phone.
+   */
+  async getPhoneType(): Promise<PhoneType> {
+    const { phoneType } = await this.context.proxy.request<{
+      phoneType: PhoneType;
+    }>(VoiceRoutes.getPhoneType);
+    return phoneType;
+  }
+
+  /**
+   * Configures the current user's phone type preference (softphone or deskPhone).
+   *
+   * @param phoneType - The phone type to set.
+   */
+  async setPhoneType(phoneType: PhoneType): Promise<void> {
+    return this.context.proxy.request(VoiceRoutes.setPhoneType, {
+      phoneType,
+    });
+  }
+
+  /**
+   * Checks whether the agent's security profile restricts changing the phone type. When `true`,
+   * the phone type setting should be treated as read-only in the UI.
+   *
+   * @returns Result of checking whether the agent's phone type setting is restricted.
+   */
+  async isPhoneTypeRestricted(): Promise<PhoneTypeRestrictionResult> {
+    return this.context.proxy.request<PhoneTypeRestrictionResult>(
+      VoiceRoutes.isPhoneTypeRestricted,
+    );
+  }
+
+  /**
+   * Emits when the current user's participant is muted on a contact. Each contact has multiple
+   * participants, and this event fires specifically when the participant associated with the
+   * current user is muted, allowing specification by contact rather than participant ID.
+   *
+   * @param handler - Invoked each time the event fires.
+   * @param contactId - When supplied, events are only emitted for this contact.
+   */
+  onSelfMuted(handler: SelfMutedHandler, contactId?: string): void {
+    this.context.proxy.subscribe(
+      { key: VoiceTopicKeys.SelfMuted, parameter: contactId },
+      handler,
+    );
+  }
+
+  /**
+   * Removes a handler registered with onSelfMuted.
+   *
+   * @param handler - The handler passed to onSelfMuted.
+   * @param contactId - When supplied, events are only emitted for this contact.
+   */
+  offSelfMuted(handler: SelfMutedHandler, contactId?: string): void {
+    this.context.proxy.unsubscribe(
+      { key: VoiceTopicKeys.SelfMuted, parameter: contactId },
+      handler,
+    );
+  }
+
+  /**
+   * Emits when the current user's participant is unmuted on a contact. Each contact has multiple
+   * participants, and this event fires specifically when the participant associated with the
+   * current user is unmuted, allowing specification by contact rather than participant ID.
+   *
+   * @param handler - Invoked each time the event fires.
+   * @param contactId - When supplied, events are only emitted for this contact.
+   */
+  onSelfUnmuted(handler: SelfUnmutedHandler, contactId?: string): void {
+    this.context.proxy.subscribe(
+      { key: VoiceTopicKeys.SelfUnmuted, parameter: contactId },
+      handler,
+    );
+  }
+
+  /**
+   * Removes a handler registered with onSelfUnmuted.
+   *
+   * @param handler - The handler passed to onSelfUnmuted.
+   * @param contactId - When supplied, events are only emitted for this contact.
+   */
+  offSelfUnmuted(handler: SelfUnmutedHandler, contactId?: string): void {
+    this.context.proxy.unsubscribe(
+      { key: VoiceTopicKeys.SelfUnmuted, parameter: contactId },
+      handler,
+    );
+  }
+
+  /**
+   * Emits when the agent's phone type changes (softphone ↔ deskPhone).
+   *
+   * @param handler - Invoked each time the event fires.
+   */
+  onPhoneTypeChanged(handler: PhoneTypeChangedHandler): void {
+    this.context.proxy.subscribe(
+      { key: VoiceTopicKeys.PhoneTypeChanged },
+      handler,
+    );
+  }
+
+  /**
+   * Removes a handler registered with onPhoneTypeChanged.
+   *
+   * @param handler - The handler passed to onPhoneTypeChanged.
+   */
+  offPhoneTypeChanged(handler: PhoneTypeChangedHandler): void {
+    this.context.proxy.unsubscribe(
+      { key: VoiceTopicKeys.PhoneTypeChanged },
       handler,
     );
   }

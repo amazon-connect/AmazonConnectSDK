@@ -1,5 +1,15 @@
 # CHANGELOG.md
 
+## 1.0.16
+### Added
+- Added an optional `options.pageId` to `@amazon-connect/workspace` `WorkspaceClient.createWorkspaceInstance`, to name the page the workspace renders, for example `connect:AGENT`
+- Added `pauseContact` and `resumeContact` to `@amazon-connect/contact` `ContactClient`, to pause and resume a task or email contact
+- Added `saveDraftEmail` to `@amazon-connect/email` `EmailClient`, to save draft email metadata and message content to the backend
+- Added `FlowQuickConnect` (`type: "flow"`) to the `@amazon-connect/contact` `QuickConnect` union. `AgentClient.listQuickConnects` returns quick connects for agent-initiated flows, and `ContactClient.addParticipant` accepts them to start the flow on a chat contact
+
+### Updated
+- Updated `@amazon-connect/core`: `MetricOptions` accepts an optional `performanceMeasure`. When it is `true`, a duration counter also writes a `performance.measure` named `connect.span.<metricName>` over its published duration, so a browser performance trace can show the duration as a span. Off by default.
+
 ## 1.0.15
 ### Added
 - Added `getNetworkType` to `@amazon-connect/user` `UserClient`, returning the current user's network type (`"DUAL_STACK"` or `"IPV4"`)

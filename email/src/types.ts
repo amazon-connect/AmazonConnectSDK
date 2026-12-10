@@ -282,3 +282,25 @@ export interface ListFromEmailAddressesParams {
  * The content type of an email body.
  */
 export type EmailBodyContentType = "text/html" | "text/plain";
+
+/**
+ * Email metadata fields that can be persisted on a draft outbound email
+ * contact via {@link EmailClient.saveDraftEmail}. Each field is optional; an
+ * omitted field is left unchanged, while a cleared field (an empty `to`
+ * address or empty `cc` array) is persisted as a clear.
+ */
+export interface EmailMetadata {
+  to?: EmailAddress;
+  from?: EmailAddress;
+  cc?: EmailAddress[];
+  subject?: string;
+}
+
+/**
+ * The body content of a draft outbound email persisted via
+ * {@link EmailClient.saveDraftEmail}.
+ */
+export interface DraftEmailMessageContent {
+  body: string;
+  bodyType: EmailBodyContentType;
+}
