@@ -17,6 +17,7 @@ import {
   ChildUpstreamMessage,
   ErrorMessage,
   HealthCheckMessage,
+  isUpstreamMessageOrigin,
   LogMessage,
   MetricMessage,
   PublishMessage,
@@ -54,6 +55,7 @@ import {
 import type {
   AddChildChannelDirectParams,
   AddChildChannelPortParams,
+  ProxySubscribeParams,
 } from "./proxy-types";
 
 export abstract class Proxy<
@@ -147,17 +149,38 @@ export abstract class Proxy<
     topic: SubscriptionTopic,
     handler: SubscriptionHandler<THandlerData>,
     origin?: UpstreamMessageOrigin,
+  ): void;
+  subscribe<THandlerData extends SubscriptionHandlerData>(
+    topic: SubscriptionTopic,
+    handler: SubscriptionHandler<THandlerData>,
+    params?: ProxySubscribeParams,
+  ): void;
+  subscribe<THandlerData extends SubscriptionHandlerData>(
+    topic: SubscriptionTopic,
+    handler: SubscriptionHandler<THandlerData>,
+    originOrParams?: UpstreamMessageOrigin | ProxySubscribeParams,
   ): void {
+    // A bare origin always carries a string _type, and the params object
+    // never does, so the check holds whatever keys the options contain.
+    const { origin, options }: ProxySubscribeParams = isUpstreamMessageOrigin(
+      originOrParams,
+    )
+      ? { origin: originOrParams }
+      : (originOrParams ?? {});
+
     const { handlerId } = this.subscriptions.add(
       topic,
       handler as SubscriptionHandler,
     );
 
+    // Options are one-shot. They go out on this message only and are not
+    // stored, so restoreAllHandler resends the subscription without them.
     const msg: SubscribeMessage = {
       type: "subscribe",
       topic,
       messageOrigin: origin ?? this.getUpstreamMessageOrigin(),
       handlerId,
+      ...(options && { options }),
     };
 
     this.sendOrQueueMessageToSubject(msg as TUpstreamMessage);

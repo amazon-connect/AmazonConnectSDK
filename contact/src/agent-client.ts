@@ -9,8 +9,10 @@ import { contactNamespace } from "./namespace";
 import { AgentRoutes } from "./routes";
 import { AgentTopicKey } from "./topic-keys";
 import {
+  ACWConfigurations,
   AgentChannelConcurrency,
   AgentRoutingProfile,
+  AgentRoutingProfileChannelTypes,
   AgentState,
   AgentStateChangedHandler,
   AvailabilityStateChangedHandler,
@@ -158,6 +160,29 @@ export class AgentClient extends ConnectClientWithOptionalConfig {
     return this.context.proxy.request<NetworkConnectionStatusChanged>(
       AgentRoutes.getNetworkConnectionStatus,
     );
+  }
+
+  /**
+   * Returns the agent-level After Contact Work configuration for all channels,
+   * or for a specific channel if provided.
+   *
+   * @param channel - Optional channel filter. Must be uppercase
+   *   ("VOICE" | "CHAT" | "TASK" | "EMAIL"). If omitted, returns
+   *   configurations for all channels.
+   * @returns ACW configurations keyed by uppercase channel name. An absent
+   *   channel key means the agent has no configuration for that channel; note
+   *   that a channel whose mode is unset is reported as "ON", so `{}` and "ON"
+   *   both mean "not known to be ON_DEMAND". Only the VOICE entry can carry a
+   *   `callbackConfig`.
+   * @throws Rejects if a non-empty `channel` is not one of the uppercase
+   *   channel names.
+   */
+  getACWConfigurations(
+    channel?: AgentRoutingProfileChannelTypes,
+  ): Promise<ACWConfigurations> {
+    return this.context.proxy.request(AgentRoutes.getACWConfigurations, {
+      channel,
+    });
   }
 
   setAvailabilityState(

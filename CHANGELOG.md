@@ -1,5 +1,23 @@
 # CHANGELOG.md
 
+## 1.0.16
+### Added
+- Added an overload to `@amazon-connect/workspace` `WorkspaceManager.createWorkspaceInstance` that takes a single `{ workspaceId, pageId?, config? }` argument and forwards `pageId` to `WorkspaceClient.createWorkspaceInstance`. The `(workspaceId, config?)` form is unchanged
+- Added an optional `options.pageId` to `@amazon-connect/workspace` `WorkspaceClient.createWorkspaceInstance`, to name the page the workspace renders, for example `connect:AGENT`
+- Added `saveDraftEmail` to `@amazon-connect/email` `EmailClient`, to save draft email metadata and message content to the backend
+- Added `FlowQuickConnect` (`type: "flow"`) to the `@amazon-connect/contact` `QuickConnect` union. `AgentClient.listQuickConnects` returns quick connects for agent-initiated flows, and `ContactClient.addParticipant` accepts them to start the flow on a chat contact
+- Added `enableACW`, `disableACW` and `isACWEnabled` to `@amazon-connect/contact` `ContactClient`, and `getACWConfigurations` to `AgentClient`, so an agent whose After Contact Work mode is `ON_DEMAND` can turn ACW on or off for a connected contact and read their ACW configuration per channel. New types: `ACWMode`, `ACWConfigurations`, `ChannelACWConfig`, `CallbackACWConfig` and `IsACWEnabledResult`
+- Added `muteSelf`, `unmuteSelf` and `isSelfMuted` to `@amazon-connect/voice` `VoiceClient`, to mute, unmute and check the mute state of the current user on a contact
+- Added the `onSelfMuted`/`offSelfMuted` and `onSelfUnmuted`/`offSelfUnmuted` events to `@amazon-connect/voice` `VoiceClient`, to listen for the current user being muted or unmuted on a contact. New types: `SelfMuted`, `SelfMutedHandler`, `SelfUnmuted` and `SelfUnmutedHandler`
+- Added `sendDigits` to `@amazon-connect/voice` `VoiceClient`, to send DTMF digits (`0`-`9`, `*`, `#`) on a contact
+- Added `getPhoneType` and `setPhoneType` to `@amazon-connect/voice` `VoiceClient`, to read and set whether the agent takes calls on the softphone (`"softphone"`) or a desk phone (`"deskPhone"`). `isPhoneTypeRestricted` checks whether the agent's security profile blocks the change, and the `onPhoneTypeChanged`/`offPhoneTypeChanged` events report a change. New types: `PhoneType`, `PhoneTypeChanged`, `PhoneTypeChangedHandler` and `PhoneTypeRestrictionResult`
+- Added `getDeskPhoneExtension` and `setDeskPhoneExtension` to `@amazon-connect/voice` `VoiceClient`, to read and set the agent's desk phone number (E.164)
+- Added `getInitiationMethod` to `@amazon-connect/contact` `ContactClient`, returning how a contact was initiated, for example `"inbound"`, `"outbound"`, `"transfer"` or `"callback"`. New initiation methods may be added, so treat an unrecognized value as valid. New type: `InitiationMethod`
+
+### Updated
+- Updated `@amazon-connect/workspace`: `WorkspaceInstanceCreated` has an optional `viewArn`, the ARN of the view for the page the workspace renders
+- Updated `@amazon-connect/core`: `MetricOptions` accepts an optional `performanceMeasure`. When it is `true`, a duration counter also writes a `performance.measure` named `connect.span.<metricName>` over its published duration, so a browser performance trace can show the duration as a span. Off by default.
+
 ## 1.0.15
 ### Added
 - Added `getNetworkType` to `@amazon-connect/user` `UserClient`, returning the current user's network type (`"DUAL_STACK"` or `"IPV4"`)

@@ -6,6 +6,7 @@ import {
   getGlobalProvider,
   SubscriptionHandler,
   SubscriptionHandlerData,
+  SubscriptionOptions,
   SubscriptionTopic,
 } from "@amazon-connect/core";
 
@@ -60,8 +61,9 @@ export class AmazonConnectService extends AmazonConnectProviderBase<AmazonConnec
   subscribe<THandlerData extends SubscriptionHandlerData>(
     topic: SubscriptionTopic,
     handler: SubscriptionHandler<THandlerData>,
+    options?: SubscriptionOptions,
   ): void {
-    this.getProxy().subscribe(topic, handler);
+    this.getProxy().subscribe(topic, handler, { options });
   }
 
   unsubscribe<THandlerData extends SubscriptionHandlerData>(

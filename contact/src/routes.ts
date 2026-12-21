@@ -16,6 +16,7 @@ export enum AgentRoutes {
   getRoutingProfileQueues = "agent/getRoutingProfileQueues",
   getAvailabilityState = "agent/getAvailabilityState",
   listSecurityProfilePermissions = "agent/listSecurityProfilePermissions",
+  getACWConfigurations = "agent/getACWConfigurations",
 }
 
 export enum ContactRoutes {
@@ -52,5 +53,10 @@ export enum ContactRoutes {
   getParticipantState = "contact/getParticipantState",
   disconnectParticipant = "contact/disconnectParticipant",
   getContact = "contact/getContact",
+  getContactState = "contact/getContactState",
   listContacts = "contact/listContacts",
+  getInitiationMethod = "contact/getInitiationMethod",
+  enableACW = "contact/enableACW",
+  disableACW = "contact/disableACW",
+  isACWEnabled = "contact/isACWEnabled",
 }

@@ -7,7 +7,11 @@ import {
   ConnectResponse,
   RequestId,
 } from "../request";
-import { SubscriptionHandlerId, SubscriptionTopic } from "./subscription";
+import {
+  SubscriptionHandlerId,
+  SubscriptionOptions,
+  SubscriptionTopic,
+} from "./subscription";
 import { HasUpstreamMessageOrigin } from "./upstream-message-origin";
 
 export type RequestMessage<T extends ConnectRequestData = ConnectRequestData> =
@@ -20,6 +24,7 @@ export type SubscribeMessage = {
   type: "subscribe";
   topic: SubscriptionTopic;
   handlerId: SubscriptionHandlerId;
+  options?: SubscriptionOptions;
 } & HasUpstreamMessageOrigin;
 
 export type UnsubscribeMessage = {

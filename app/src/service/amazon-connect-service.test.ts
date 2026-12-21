@@ -163,7 +163,21 @@ describe("when active", () => {
       sut.subscribe(topic, handler);
 
       const proxy = ProxyMock.mock.instances[0];
-      expect(proxy.subscribe).toHaveBeenCalledWith(topic, handler);
+      expect(proxy.subscribe).toHaveBeenCalledWith(topic, handler, {
+        options: undefined,
+      });
+    });
+
+    test("should forward options to proxy", () => {
+      const handler: SubscriptionHandler = () => Promise.resolve();
+      const options = { replay: true };
+
+      sut.subscribe(topic, handler, options);
+
+      const proxy = ProxyMock.mock.instances[0];
+      expect(proxy.subscribe).toHaveBeenCalledWith(topic, handler, {
+        options,
+      });
     });
   });
 

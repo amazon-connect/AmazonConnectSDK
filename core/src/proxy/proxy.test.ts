@@ -97,7 +97,7 @@ class TestProxy extends Proxy {
   protected initProxy(): void {
     this.status.update({ status: "initializing" });
   }
-   
+
   protected sendMessageToSubject(message: any): void {
     this.upstreamMessagesSent.push(message as UpstreamMessage);
   }
@@ -394,6 +394,130 @@ describe("subscribe", () => {
       expect((msg as SubscribeMessage).topic).toEqual({ ...testTopic });
       expect((msg as SubscribeMessage).messageOrigin).toEqual(testOrigin);
       expect((msg as SubscribeMessage).handlerId).toEqual(handlerId);
+      expect(mockSubscriptionMgr.add).toHaveBeenCalledWith(testTopic, handler);
+    });
+
+    test("should not include options key when no options are passed", () => {
+      const handler: SubscriptionHandler = () => Promise.resolve();
+      mockSubscriptionMgr.add.mockReturnValueOnce({ handlerId });
+
+      sut.subscribe(testTopic, handler);
+
+      expect(sut.upstreamMessagesSent).toStrictEqual([
+        {
+          type: "subscribe",
+          topic: testTopic,
+          messageOrigin: testOrigin,
+          handlerId,
+        },
+      ]);
+    });
+
+    test("should send options on the subscribe message", () => {
+      const handler: SubscriptionHandler = () => Promise.resolve();
+      const options = { replay: true, cursor: "30", limit: 20 };
+      mockSubscriptionMgr.add.mockReturnValueOnce({ handlerId });
+
+      sut.subscribe(testTopic, handler, { options });
+
+      expect(sut.upstreamMessagesSent).toStrictEqual([
+        {
+          type: "subscribe",
+          topic: testTopic,
+          messageOrigin: testOrigin,
+          handlerId,
+          options,
+        },
+      ]);
+    });
+
+    test("should use the origin and options when both are passed", () => {
+      const handler: SubscriptionHandler = () => Promise.resolve();
+      const origin: UpstreamMessageOrigin = {
+        _type: "custom-origin",
+        providerId: "custom-provider",
+      };
+      const options = { replay: true };
+      mockSubscriptionMgr.add.mockReturnValueOnce({ handlerId });
+
+      sut.subscribe(testTopic, handler, { origin, options });
+
+      expect(sut.upstreamMessagesSent).toStrictEqual([
+        {
+          type: "subscribe",
+          topic: testTopic,
+          messageOrigin: origin,
+          handlerId,
+          options,
+        },
+      ]);
+    });
+
+    test("should treat a bare origin in the third argument as the origin", () => {
+      const handler: SubscriptionHandler = () => Promise.resolve();
+      const origin: UpstreamMessageOrigin = {
+        _type: "custom-origin",
+        providerId: "custom-provider",
+      };
+      mockSubscriptionMgr.add.mockReturnValueOnce({ handlerId });
+
+      sut.subscribe(testTopic, handler, origin);
+
+      expect(sut.upstreamMessagesSent).toStrictEqual([
+        {
+          type: "subscribe",
+          topic: testTopic,
+          messageOrigin: origin,
+          handlerId,
+        },
+      ]);
+    });
+
+    test("should send options that contain a _type key as options", () => {
+      const handler: SubscriptionHandler = () => Promise.resolve();
+      const options = { _type: "not-an-origin", replay: true };
+      mockSubscriptionMgr.add.mockReturnValueOnce({ handlerId });
+
+      sut.subscribe(testTopic, handler, { options });
+
+      expect(sut.upstreamMessagesSent).toStrictEqual([
+        {
+          type: "subscribe",
+          topic: testTopic,
+          messageOrigin: testOrigin,
+          handlerId,
+          options,
+        },
+      ]);
+    });
+
+    test("should use the origin from params when no options are passed", () => {
+      const handler: SubscriptionHandler = () => Promise.resolve();
+      const origin: UpstreamMessageOrigin = {
+        _type: "custom-origin",
+        providerId: "custom-provider",
+      };
+      mockSubscriptionMgr.add.mockReturnValueOnce({ handlerId });
+
+      sut.subscribe(testTopic, handler, { origin });
+
+      expect(sut.upstreamMessagesSent).toStrictEqual([
+        {
+          type: "subscribe",
+          topic: testTopic,
+          messageOrigin: origin,
+          handlerId,
+        },
+      ]);
+    });
+
+    test("should not store options with the subscription", () => {
+      const handler: SubscriptionHandler = () => Promise.resolve();
+      mockSubscriptionMgr.add.mockReturnValueOnce({ handlerId });
+
+      sut.subscribe(testTopic, handler, { options: { replay: true } });
+
+      expect(mockSubscriptionMgr.add).toHaveBeenCalledTimes(1);
       expect(mockSubscriptionMgr.add).toHaveBeenCalledWith(testTopic, handler);
     });
   });
@@ -1534,6 +1658,28 @@ describe("resetConnection", () => {
     expect(sut.upstreamMessagesSent).toContainEqual({
       type: "subscribe",
       ...topicHandler2,
+      messageOrigin: testOrigin,
+    });
+  });
+
+  test("should resend subscriptions without their original options", () => {
+    const handler: SubscriptionHandler = () => Promise.resolve();
+    const handlerId = "handler-with-options";
+    mockSubscriptionMgr.add.mockReturnValueOnce({ handlerId });
+    sut.subscribe(testTopic, handler, { options: { replay: true } });
+    mockSubscriptionMgr.getAllSubscriptionHandlerIds.mockReturnValueOnce([
+      { topic: testTopic, handlerId },
+    ]);
+
+    sut.resetConnection(testResetReason);
+    sut.mockPushAcknowledgeMessage();
+
+    expect(
+      sut.upstreamMessagesSent[sut.upstreamMessagesSent.length - 1],
+    ).toStrictEqual({
+      type: "subscribe",
+      topic: testTopic,
+      handlerId,
       messageOrigin: testOrigin,
     });
   });

@@ -7,7 +7,7 @@ import {
 
 import { contactNamespace } from "./namespace";
 import { ContactRoutes } from "./routes";
-import { ParticipantState } from "./states";
+import { ContactState, ParticipantState } from "./states";
 import { ContactLifecycleTopicKey, ContactTopicKey } from "./topic-keys";
 import {
   AddParticipantResult,
@@ -26,6 +26,7 @@ import {
   ContactMissedHandler,
   ContactPendingHandler,
   ContactStartingAcwHandler,
+  ContactStateChangedHandler,
   ContactType,
   GetAllContactAttributesRequest,
   GetAttributesRequest,
@@ -33,7 +34,9 @@ import {
   GetContactAttributeResult,
   GetContactAttributesRequest,
   GetPreviewConfigurationResponse,
+  InitiationMethod,
   InstanceDetails,
+  IsACWEnabledResult,
   ListContactsResult,
   ParticipantAddedHandler,
   ParticipantData,
@@ -445,7 +448,7 @@ export class ContactClient extends ConnectClientWithOptionalConfig {
       contactId,
     });
   }
-  
+
   async isPreviewMode(contactId: string): Promise<boolean> {
     const response: Record<string, boolean> = await this.context.proxy.request(
       ContactRoutes.isPreviewMode,
@@ -543,11 +546,37 @@ export class ContactClient extends ConnectClientWithOptionalConfig {
   }
 
   /**
+   * Retrieves the current state of a specific contact.
+   * @param contactId - The unique identifier for the contact
+   * @returns The current contact state
+   */
+  getContactState(contactId: string): Promise<ContactState> {
+    return this.context.proxy.request(ContactRoutes.getContactState, {
+      contactId,
+    });
+  }
+
+  /**
    * Lists all contacts for the current agent.
    * @returns Promise resolving to array of contact information
    */
   listContacts(): Promise<ListContactsResult> {
     return this.context.proxy.request(ContactRoutes.listContacts);
+  }
+
+  /**
+   * Retrieves how a contact was initiated, such as an inbound call, an outbound call, or a
+   * transfer. New initiation methods may be added, so treat an unrecognized value as valid
+   * rather than assuming the documented set is exhaustive.
+   *
+   * @param contactId - The unique identifier for the contact.
+   * @returns The contact's initiation method.
+   */
+  async getInitiationMethod(contactId: string): Promise<InitiationMethod> {
+    const { initiationMethod } = await this.context.proxy.request<{
+      initiationMethod: InitiationMethod;
+    }>(ContactRoutes.getInitiationMethod, { contactId });
+    return initiationMethod;
   }
 
   /**
@@ -648,6 +677,120 @@ export class ContactClient extends ConnectClientWithOptionalConfig {
         key: ContactTopicKey.ParticipantStateChanged,
         parameter: participantId,
       },
+      handler,
+    );
+  }
+
+  /**
+   * Enables After Contact Work (ACW) for a specific contact while the agent is
+   * connected. Only valid while the contact is in the Connected state and the
+   * agent's ACW mode for the contact's channel is `ON_DEMAND` (see
+   * `AgentClient.getACWConfigurations`). Idempotent — resolves
+   * successfully when ACW is already enabled.
+   *
+   * The agent is normally shown a confirmation notification when the call
+   * resolves and a failure notification when it rejects, including when the
+   * change could not be confirmed but may still have been applied. Delivery is
+   * best effort, so reflect the promise outcome in your own UI if you need
+   * guaranteed feedback.
+   *
+   * @param contactId - The unique identifier for the contact
+   * @returns Promise resolving once ACW has been enabled for the contact
+   * @throws Rejects if the contact is not handled by the current agent, if it
+   *   is not in the Connected state, or if the agent's ACW mode for the
+   *   contact's channel is not `ON_DEMAND`. Also rejects if the change cannot
+   *   be confirmed, because it is not confirmed in time or the contact ends
+   *   first; it may still have been applied, so call `isACWEnabled` to read
+   *   the current state while the contact is still handled by the agent.
+   */
+  enableACW(contactId: string): Promise<void> {
+    return this.context.proxy.request<void>(ContactRoutes.enableACW, {
+      contactId,
+    });
+  }
+
+  /**
+   * Disables After Contact Work (ACW) for a contact previously enabled via
+   * `enableACW`. Only valid while the contact is in the Connected state.
+   *
+   * Note that under an agent-level `ON_DEMAND` mode, disabling a contact that
+   * was never enabled resolves successfully and produces the same disconnect
+   * outcome as not calling this at all — its purpose is to revert a prior
+   * `enableACW`.
+   *
+   * The agent is normally shown a confirmation notification when the call
+   * resolves and a failure notification when it rejects, including when the
+   * change could not be confirmed but may still have been applied. Delivery is
+   * best effort, so reflect the promise outcome in your own UI if you need
+   * guaranteed feedback.
+   *
+   * @param contactId - The unique identifier for the contact
+   * @returns Promise resolving once ACW has been disabled for the contact
+   * @throws Rejects if the contact is not handled by the current agent, if it
+   *   is not in the Connected state, or if the agent's ACW mode for the
+   *   contact's channel is not `ON_DEMAND`. Also rejects if the change cannot
+   *   be confirmed, because it is not confirmed in time or the contact ends
+   *   first; it may still have been applied, so call `isACWEnabled` to read
+   *   the current state while the contact is still handled by the agent.
+   */
+  disableACW(contactId: string): Promise<void> {
+    return this.context.proxy.request<void>(ContactRoutes.disableACW, {
+      contactId,
+    });
+  }
+
+  /**
+   * Checks whether ACW has been enabled for the given contact with
+   * `enableACW`. A contact that was never enabled, or was disabled with
+   * `disableACW`, reports `enabled: false`.
+   *
+   * The result reports the contact-level On Demand setting only, so it is
+   * meaningful when the agent's ACW mode for the contact's channel is
+   * `ON_DEMAND`. Under mode `ON` the contact enters ACW without `enableACW`,
+   * and under mode `OFF` it never does; both report `enabled: false`.
+   *
+   * This is a point-in-time read: the setting can also be changed by the agent
+   * or by another app while the contact is connected.
+   *
+   * @param contactId - The ID of the contact to check.
+   * @returns Promise resolving to an {@link IsACWEnabledResult} whose
+   *   `enabled` field is `true` when ACW is enabled for this contact.
+   * @throws Rejects if the contact is not handled by the current agent, for
+   *   example after it has been cleared. A contact that is in After Contact
+   *   Work is still handled by the agent.
+   */
+  isACWEnabled(contactId: string): Promise<IsACWEnabledResult> {
+    return this.context.proxy.request(ContactRoutes.isACWEnabled, {
+      contactId,
+    });
+  }
+
+  /**
+   * Subscribes to contact state change events.
+   * @param handler - Event handler function to call when contact state changes
+   * @param contactId - Optional contact ID to filter events for a specific contact
+   */
+  onContactStateChanged(
+    handler: ContactStateChangedHandler,
+    contactId?: string,
+  ): void {
+    this.context.proxy.subscribe(
+      { key: ContactTopicKey.ContactStateChanged, parameter: contactId },
+      handler,
+    );
+  }
+
+  /**
+   * Unsubscribes from contact state change events.
+   * @param handler - Event handler function to remove
+   * @param contactId - Optional contact ID to unsubscribe from specific contact events
+   */
+  offContactStateChanged(
+    handler: ContactStateChangedHandler,
+    contactId?: string,
+  ): void {
+    this.context.proxy.unsubscribe(
+      { key: ContactTopicKey.ContactStateChanged, parameter: contactId },
       handler,
     );
   }

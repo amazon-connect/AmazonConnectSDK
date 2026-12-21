@@ -1,3 +1,5 @@
+import type { UpstreamMessageOrigin } from "../messaging";
+import type { SubscriptionOptions } from "../messaging/subscription";
 import type {
   ComponentChannelDownstreamSender,
   ComponentChannelUpstreamHandlerSetter,
@@ -23,3 +25,15 @@ export type AddChildChannelDirectParams = {
   sendDownstreamMessage: ComponentChannelDownstreamSender;
   setUpstreamMessageHandler: ComponentChannelUpstreamHandlerSetter;
 };
+
+/**
+ * Optional inputs for `Proxy.subscribe` beyond the topic and handler.
+ * Passing this object instead of a bare origin keeps an origin and
+ * subscription options apart, whatever keys the options contain.
+ */
+export interface ProxySubscribeParams {
+  /** Origin to stamp on the subscribe message. Defaults to this proxy's. */
+  origin?: UpstreamMessageOrigin;
+  /** One-shot subscription options sent with this subscribe only. */
+  options?: SubscriptionOptions;
+}

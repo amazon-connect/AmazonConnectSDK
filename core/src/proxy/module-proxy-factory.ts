@@ -8,8 +8,8 @@ export function createModuleProxy(
 ): ModuleProxy {
   return {
     request: (command, data) => proxy.request(namespace, command, data),
-    subscribe: (topic, handler) =>
-      proxy.subscribe({ ...topic, namespace }, handler),
+    subscribe: (topic, handler, options) =>
+      proxy.subscribe({ ...topic, namespace }, handler, { options }),
     unsubscribe: (topic, handler) =>
       proxy.unsubscribe({ ...topic, namespace }, handler),
     getProxyInfo: () => ({

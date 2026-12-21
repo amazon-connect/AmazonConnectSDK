@@ -48,6 +48,30 @@ export type LifecycleState<TConfig extends ConfigBase = ConfigBase> =
       region: string;
     };
 
+function withAccessUrlOrigin(state: LifecycleState): Record<string, unknown> {
+  const { config, appConfig, ...rest } = state;
+  return {
+    ...rest,
+    ...(config && { config: withUrlOrigin(config) }),
+    ...(appConfig && { appConfig: withUrlOrigin(appConfig) }),
+  };
+}
+
+function withUrlOrigin(config: ConfigBase): Record<string, unknown> {
+  const { accessUrl, ...rest } = config;
+  const origin = toUrlOrigin(accessUrl);
+  return origin === undefined ? rest : { ...rest, accessUrl: origin };
+}
+
+function toUrlOrigin(url: string): string | undefined {
+  try {
+    return new URL(url).origin;
+  } catch {
+    // Swallowed: a value that is not a URL is left out rather than logged.
+    return undefined;
+  }
+}
+
 type StageChangeEvent<TContext extends Context> = TContext extends AppContext
   ? LifecycleStageChangeEvent
   : ServiceCreatedEvent;
@@ -73,7 +97,7 @@ export abstract class LifecycleManager<
       source: "app.lifecycleManager",
       provider,
       mixin: () => ({
-        state: this.state,
+        state: withAccessUrlOrigin(this.state),
         isCreated: this.isCreated,
         isDestroyed: this.isDestroyed,
       }),

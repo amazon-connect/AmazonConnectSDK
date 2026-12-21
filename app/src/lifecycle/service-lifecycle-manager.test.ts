@@ -67,6 +67,77 @@ describe("constructor", () => {
     expect(result.isCreated).toEqual(sut["isCreated"]);
     expect(result.isDestroyed).toEqual(sut["isDestroyed"]);
   });
+
+  test("should log only the origin of the app accessUrl", () => {
+    sut = new ServiceLifecycleManager(mock<AmazonConnectService>());
+    const loggerConfig = LoggerMock.mock.calls[0][0];
+    if (typeof loggerConfig === "string") throw Error("ts needs this");
+    const mixin = loggerConfig.mixin!;
+    const config = {
+      id: "app-1",
+      name: "foo",
+      accessUrl: "https://foo.example.com/path?foo=bar",
+    };
+    const appConfig = {
+      id: "app-2",
+      name: "bar",
+      accessUrl: "https://bar.example.com/path?baz=qux",
+    };
+    Object.assign(sut["state"], {
+      instanceId: "instance-1",
+      config,
+      appConfig,
+    });
+
+    const result = mixin({}, LogLevel.info);
+
+    expect(result.state).toStrictEqual({
+      isRunning: false,
+      instanceId: "instance-1",
+      config: {
+        id: "app-1",
+        name: "foo",
+        accessUrl: "https://foo.example.com",
+      },
+      appConfig: {
+        id: "app-2",
+        name: "bar",
+        accessUrl: "https://bar.example.com",
+      },
+    });
+    expect(config.accessUrl).toEqual("https://foo.example.com/path?foo=bar");
+    expect(appConfig.accessUrl).toEqual("https://bar.example.com/path?baz=qux");
+  });
+
+  test("should leave out an app accessUrl that is not a URL", () => {
+    sut = new ServiceLifecycleManager(mock<AmazonConnectService>());
+    const loggerConfig = LoggerMock.mock.calls[0][0];
+    if (typeof loggerConfig === "string") throw Error("ts needs this");
+    const mixin = loggerConfig.mixin!;
+    Object.assign(sut["state"], {
+      config: { id: "app-1", accessUrl: "not a url" },
+      appConfig: { id: "app-2", accessUrl: "also not a url" },
+    });
+
+    const result = mixin({}, LogLevel.info);
+
+    expect(result.state).toStrictEqual({
+      isRunning: false,
+      config: { id: "app-1" },
+      appConfig: { id: "app-2" },
+    });
+  });
+
+  test("should not add config keys the state does not have", () => {
+    sut = new ServiceLifecycleManager(mock<AmazonConnectService>());
+    const loggerConfig = LoggerMock.mock.calls[0][0];
+    if (typeof loggerConfig === "string") throw Error("ts needs this");
+    const mixin = loggerConfig.mixin!;
+
+    const result = mixin({}, LogLevel.info);
+
+    expect(result.state).toStrictEqual({ isRunning: false });
+  });
 });
 
 describe("when triggering the Create lifecycle event", () => {

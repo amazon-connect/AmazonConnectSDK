@@ -3,8 +3,9 @@ import { mock } from "jest-mock-extended";
 
 import { ContactClient } from "./contact-client";
 import { ContactRoutes } from "./routes";
+import { ContactStateType } from "./states";
 import { ContactLifecycleTopicKey, ContactTopicKey } from "./topic-keys";
-import { AgentQuickConnect, AttributeDetail, ContactData, InstanceDetails, Queue, QuickConnect } from "./types";
+import { AgentQuickConnect, AttributeDetail, ContactData, FlowQuickConnect, InstanceDetails, Queue, QuickConnect } from "./types";
 
 const currentContact = "CURRENT_CONTACT";
 
@@ -621,6 +622,30 @@ describe("ContactClient", () => {
       expect(actualResult).toBe(expectedResult);
     });
 
+    test("addParticipant sends a flow quick connect unchanged", async () => {
+      const testQuickConnect: FlowQuickConnect = {
+        type: "flow",
+        endpointARN: "my-flow-endpoint-arn",
+        name: "my-flow",
+      };
+      const expectedResult = { participantId: "my-participant-id" };
+      moduleProxyMock.request.mockResolvedValue(expectedResult);
+
+      const actualResult = await sut.addParticipant(
+        testContactId,
+        testQuickConnect,
+      );
+
+      expect(moduleProxyMock.request).toHaveBeenCalledWith(
+        ContactRoutes.addParticipant,
+        {
+          contactId: testContactId,
+          quickConnect: testQuickConnect,
+        },
+      );
+      expect(actualResult).toBe(expectedResult);
+    });
+
     test("transfer sends with request with contactId, quickConnect, and options", async () => {
       const testQuickConnect = mock<AgentQuickConnect>();
 
@@ -786,6 +811,22 @@ describe("ContactClient", () => {
       });
     });
 
+    describe("getContactState", () => {
+      test("should make proxy request with correct route and contactId", async () => {
+        const testContactId = "test-contact-id";
+        const mockState = { value: ContactStateType.Connected };
+        moduleProxyMock.request.mockResolvedValue(mockState);
+
+        const result = await sut.getContactState(testContactId);
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          ContactRoutes.getContactState,
+          { contactId: testContactId },
+        );
+        expect(result).toBe(mockState);
+      });
+    });
+
     describe("disconnectParticipant", () => {
       test("should make proxy request with correct route and participantId", async () => {
         const testParticipantId = "test-participant-id";
@@ -831,6 +872,48 @@ describe("ContactClient", () => {
       expect(moduleProxyMock.request).toHaveBeenCalledWith(
         ContactRoutes.listContacts,
       );
+    });
+
+    describe("enableACW", () => {
+      test("should make proxy request with correct route and contactId", async () => {
+        const testContactId = "test-contact-id";
+
+        await sut.enableACW(testContactId);
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          ContactRoutes.enableACW,
+          { contactId: testContactId },
+        );
+      });
+    });
+
+    describe("disableACW", () => {
+      test("should make proxy request with correct route and contactId", async () => {
+        const testContactId = "test-contact-id";
+
+        await sut.disableACW(testContactId);
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          ContactRoutes.disableACW,
+          { contactId: testContactId },
+        );
+      });
+    });
+
+    describe("isACWEnabled", () => {
+      test("should make proxy request with correct route and contactId", async () => {
+        const testContactId = "test-contact-id";
+        const mockResult = { enabled: true };
+        moduleProxyMock.request.mockResolvedValue(mockResult);
+
+        const result = await sut.isACWEnabled(testContactId);
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          ContactRoutes.isACWEnabled,
+          { contactId: testContactId },
+        );
+        expect(result).toBe(mockResult);
+      });
     });
   });
 
@@ -934,6 +1017,105 @@ describe("ContactClient", () => {
           handler,
         );
       });
+    });
+
+    describe("onContactStateChanged / offContactStateChanged", () => {
+      const testContactId = "test-contact-id";
+
+      test("should subscribe to contact state changed events without contactId", () => {
+        const handler = jest.fn();
+
+        sut.onContactStateChanged(handler);
+
+        expect(moduleProxyMock.subscribe).toHaveBeenCalledWith(
+          { key: ContactTopicKey.ContactStateChanged, parameter: undefined },
+          handler,
+        );
+      });
+
+      test("should subscribe to contact state changed events with contactId", () => {
+        const handler = jest.fn();
+
+        sut.onContactStateChanged(handler, testContactId);
+
+        expect(moduleProxyMock.subscribe).toHaveBeenCalledWith(
+          { key: ContactTopicKey.ContactStateChanged, parameter: testContactId },
+          handler,
+        );
+      });
+
+      test("should unsubscribe from contact state changed events without contactId", () => {
+        const handler = jest.fn();
+
+        sut.offContactStateChanged(handler);
+
+        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
+          { key: ContactTopicKey.ContactStateChanged, parameter: undefined },
+          handler,
+        );
+      });
+
+      test("should unsubscribe from contact state changed events with contactId", () => {
+        const handler = jest.fn();
+
+        sut.offContactStateChanged(handler, testContactId);
+
+        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
+          { key: ContactTopicKey.ContactStateChanged, parameter: testContactId },
+          handler,
+        );
+      });
+    });
+  });
+
+  describe("getInitiationMethod", () => {
+    const testContactId = "test-contact-id";
+
+    test("should make proxy request with correct route and contactId", async () => {
+      moduleProxyMock.request.mockResolvedValue({
+        initiationMethod: "inbound",
+      });
+
+      const result = await sut.getInitiationMethod(testContactId);
+
+      expect(moduleProxyMock.request).toHaveBeenCalledWith(
+        ContactRoutes.getInitiationMethod,
+        { contactId: testContactId },
+      );
+      expect(result).toBe("inbound");
+    });
+
+    test.each([
+      "inbound",
+      "outbound",
+      "transfer",
+      "queue_transfer",
+      "callback",
+      "api",
+      "disconnect",
+      "webrtc_api",
+      "agent_reply",
+      "flow",
+      "internal",
+    ] as const)(
+      "should return the %s initiationMethod value from the proxy response",
+      async (initiationMethod) => {
+        moduleProxyMock.request.mockResolvedValue({ initiationMethod });
+
+        const result = await sut.getInitiationMethod(testContactId);
+
+        expect(result).toBe(initiationMethod);
+      },
+    );
+
+    test("should return an unrecognized initiationMethod unchanged", async () => {
+      moduleProxyMock.request.mockResolvedValue({
+        initiationMethod: "some_future_method",
+      });
+
+      const result = await sut.getInitiationMethod(testContactId);
+
+      expect(result).toBe("some_future_method");
     });
   });
 });

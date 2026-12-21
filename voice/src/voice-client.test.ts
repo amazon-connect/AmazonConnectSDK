@@ -730,4 +730,291 @@ describe("VoiceClient", () => {
       });
     });
   });
+
+  describe("Mute Requests", () => {
+    describe("isSelfMuted", () => {
+      test("requests with correct route and parameters", async () => {
+        const contactId = "test-contact-id";
+
+        moduleProxyMock.request.mockResolvedValueOnce({ isMuted: true });
+
+        const result = await sut.isSelfMuted(contactId);
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          VoiceRoutes.isSelfMuted,
+          { contactId },
+        );
+        expect(result).toBe(true);
+      });
+
+      test("returns false when self is not muted", async () => {
+        const contactId = "test-contact-id";
+
+        moduleProxyMock.request.mockResolvedValueOnce({ isMuted: false });
+
+        const result = await sut.isSelfMuted(contactId);
+
+        expect(result).toBe(false);
+      });
+    });
+
+    describe("muteSelf", () => {
+      test("requests with correct route and parameters", async () => {
+        const contactId = "test-contact-id";
+
+        moduleProxyMock.request.mockResolvedValueOnce(undefined);
+
+        await sut.muteSelf(contactId);
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          VoiceRoutes.muteSelf,
+          { contactId },
+        );
+      });
+    });
+
+    describe("sendDigits", () => {
+      test("requests with correct route and parameters", async () => {
+        const contactId = "test-contact-id";
+        const digits = "1234#";
+
+        moduleProxyMock.request.mockResolvedValueOnce(undefined);
+
+        await sut.sendDigits(contactId, digits);
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          VoiceRoutes.sendDigits,
+          { contactId, digits },
+        );
+      });
+    });
+
+    describe("unmuteSelf", () => {
+      test("requests with correct route and parameters", async () => {
+        const contactId = "test-contact-id";
+
+        moduleProxyMock.request.mockResolvedValueOnce(undefined);
+
+        await sut.unmuteSelf(contactId);
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          VoiceRoutes.unmuteSelf,
+          { contactId },
+        );
+      });
+    });
+  });
+
+  describe("Phone Type Requests", () => {
+    describe("getDeskPhoneExtension", () => {
+      test("requests with correct route and returns extension", async () => {
+        moduleProxyMock.request.mockResolvedValueOnce({ extension: "1234" });
+
+        const result = await sut.getDeskPhoneExtension();
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          VoiceRoutes.getDeskPhoneExtension,
+        );
+        expect(result).toBe("1234");
+      });
+    });
+
+    describe("setDeskPhoneExtension", () => {
+      test("requests with correct route and parameters", async () => {
+        const extension = "5678";
+
+        moduleProxyMock.request.mockResolvedValueOnce(undefined);
+
+        await sut.setDeskPhoneExtension(extension);
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          VoiceRoutes.setDeskPhoneExtension,
+          { extension },
+        );
+      });
+    });
+
+    describe("getPhoneType", () => {
+      test.each(["softphone", "deskPhone"] as const)(
+        "requests with correct route and returns %s",
+        async (phoneType) => {
+          moduleProxyMock.request.mockResolvedValueOnce({ phoneType });
+
+          const result = await sut.getPhoneType();
+
+          expect(moduleProxyMock.request).toHaveBeenCalledWith(
+            VoiceRoutes.getPhoneType,
+          );
+          expect(result).toBe(phoneType);
+        },
+      );
+    });
+
+    describe("setPhoneType", () => {
+      test.each(["softphone", "deskPhone"] as const)(
+        "requests with correct route and parameters for %s",
+        async (phoneType) => {
+          moduleProxyMock.request.mockResolvedValueOnce(undefined);
+
+          await sut.setPhoneType(phoneType);
+
+          expect(moduleProxyMock.request).toHaveBeenCalledWith(
+            VoiceRoutes.setPhoneType,
+            { phoneType },
+          );
+        },
+      );
+    });
+
+    describe("isPhoneTypeRestricted", () => {
+      test("requests with correct route and returns structured result when restricted", async () => {
+        moduleProxyMock.request.mockResolvedValueOnce({ isRestricted: true });
+
+        const result = await sut.isPhoneTypeRestricted();
+
+        expect(moduleProxyMock.request).toHaveBeenCalledWith(
+          VoiceRoutes.isPhoneTypeRestricted,
+        );
+        expect(result).toEqual({ isRestricted: true });
+      });
+
+      test("returns structured result when not restricted", async () => {
+        moduleProxyMock.request.mockResolvedValueOnce({ isRestricted: false });
+
+        const result = await sut.isPhoneTypeRestricted();
+
+        expect(result).toEqual({ isRestricted: false });
+      });
+    });
+  });
+
+  describe("Mute Subscriptions", () => {
+    describe("onSelfMuted", () => {
+      test("subscribes with correct topic key and no parameter", () => {
+        const handler = jest.fn();
+
+        sut.onSelfMuted(handler);
+
+        expect(moduleProxyMock.subscribe).toHaveBeenCalledWith(
+          { key: VoiceTopicKeys.SelfMuted, parameter: undefined },
+          handler,
+        );
+      });
+
+      test("subscribes with correct topic key and contactId parameter", () => {
+        const handler = jest.fn();
+        const contactId = "test-contact-id";
+
+        sut.onSelfMuted(handler, contactId);
+
+        expect(moduleProxyMock.subscribe).toHaveBeenCalledWith(
+          { key: VoiceTopicKeys.SelfMuted, parameter: contactId },
+          handler,
+        );
+      });
+    });
+
+    describe("offSelfMuted", () => {
+      test("unsubscribes with correct topic key and no parameter", () => {
+        const handler = jest.fn();
+
+        sut.offSelfMuted(handler);
+
+        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
+          { key: VoiceTopicKeys.SelfMuted, parameter: undefined },
+          handler,
+        );
+      });
+
+      test("unsubscribes with correct topic key and contactId parameter", () => {
+        const handler = jest.fn();
+        const contactId = "test-contact-id";
+
+        sut.offSelfMuted(handler, contactId);
+
+        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
+          { key: VoiceTopicKeys.SelfMuted, parameter: contactId },
+          handler,
+        );
+      });
+    });
+
+    describe("onSelfUnmuted", () => {
+      test("subscribes with correct topic key and no parameter", () => {
+        const handler = jest.fn();
+
+        sut.onSelfUnmuted(handler);
+
+        expect(moduleProxyMock.subscribe).toHaveBeenCalledWith(
+          { key: VoiceTopicKeys.SelfUnmuted, parameter: undefined },
+          handler,
+        );
+      });
+
+      test("subscribes with correct topic key and contactId parameter", () => {
+        const handler = jest.fn();
+        const contactId = "test-contact-id";
+
+        sut.onSelfUnmuted(handler, contactId);
+
+        expect(moduleProxyMock.subscribe).toHaveBeenCalledWith(
+          { key: VoiceTopicKeys.SelfUnmuted, parameter: contactId },
+          handler,
+        );
+      });
+    });
+
+    describe("offSelfUnmuted", () => {
+      test("unsubscribes with correct topic key and no parameter", () => {
+        const handler = jest.fn();
+
+        sut.offSelfUnmuted(handler);
+
+        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
+          { key: VoiceTopicKeys.SelfUnmuted, parameter: undefined },
+          handler,
+        );
+      });
+
+      test("unsubscribes with correct topic key and contactId parameter", () => {
+        const handler = jest.fn();
+        const contactId = "test-contact-id";
+
+        sut.offSelfUnmuted(handler, contactId);
+
+        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
+          { key: VoiceTopicKeys.SelfUnmuted, parameter: contactId },
+          handler,
+        );
+      });
+    });
+  });
+
+  describe("Phone Type Subscriptions", () => {
+    describe("onPhoneTypeChanged", () => {
+      test("subscribes with correct topic key", () => {
+        const handler = jest.fn();
+
+        sut.onPhoneTypeChanged(handler);
+
+        expect(moduleProxyMock.subscribe).toHaveBeenCalledWith(
+          { key: VoiceTopicKeys.PhoneTypeChanged },
+          handler,
+        );
+      });
+    });
+
+    describe("offPhoneTypeChanged", () => {
+      test("unsubscribes with correct topic key", () => {
+        const handler = jest.fn();
+
+        sut.offPhoneTypeChanged(handler);
+
+        expect(moduleProxyMock.unsubscribe).toHaveBeenCalledWith(
+          { key: VoiceTopicKeys.PhoneTypeChanged },
+          handler,
+        );
+      });
+    });
+  });
 });

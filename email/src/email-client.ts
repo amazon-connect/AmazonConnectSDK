@@ -12,8 +12,10 @@ import { EmailContactEvents } from "./topic-keys";
 import {
   CreateDraftEmailContact,
   DraftEmailContact,
+  DraftEmailMessageContent,
   EmailContact,
   EmailContactId,
+  EmailMetadata,
   EmailThreadContact,
   FromEmailAddress,
   GetEmailThreadParams,
@@ -84,6 +86,27 @@ export class EmailClient extends ConnectClientWithOptionalConfig {
       EmailRoute.createDraftEmail,
       contactCreation,
     );
+  }
+
+  /**
+   * Save draft email metadata and/or message content to the backend.
+   *
+   * @param contactId - the draft email contact id
+   * @param draft - the draft content to persist
+   * @param draft.metadata - optional email metadata (to, from, cc, subject)
+   * @param draft.message - optional message content
+   */
+  saveDraftEmail(
+    contactId: string,
+    draft: {
+      metadata?: EmailMetadata;
+      message?: DraftEmailMessageContent;
+    },
+  ): Promise<void> {
+    return this.context.proxy.request(EmailRoute.saveDraftEmail, {
+      contactId,
+      ...draft,
+    });
   }
 
   /**

@@ -5,6 +5,7 @@ import { AgentClient } from "./agent-client";
 import { AgentRoutes } from "./routes";
 import { AgentTopicKey } from "./topic-keys";
 import {
+  ACWConfigurations,
   AgentChannelConcurrency,
   AgentRoutingProfile,
   AgentState,
@@ -428,6 +429,39 @@ describe("AgentClient", () => {
         AgentRoutes.listSecurityProfilePermissions,
       );
       expect(actualResult).toEqual([]);
+    });
+  });
+
+  describe("getACWConfigurations", () => {
+    test("sends request with channel filter", async () => {
+      const acwConfigurations: ACWConfigurations = {
+        VOICE: { acwMode: "ON_DEMAND" },
+      };
+      moduleProxyMock.request.mockResolvedValueOnce(acwConfigurations);
+
+      const actualResult = await sut.getACWConfigurations("VOICE");
+
+      expect(moduleProxyMock.request).toHaveBeenCalledWith(
+        AgentRoutes.getACWConfigurations,
+        { channel: "VOICE" },
+      );
+      expect(actualResult).toEqual(acwConfigurations);
+    });
+
+    test("sends request with no channel when omitted", async () => {
+      const acwConfigurations: ACWConfigurations = {
+        VOICE: { acwMode: "ON" },
+        CHAT: { acwMode: "OFF" },
+      };
+      moduleProxyMock.request.mockResolvedValueOnce(acwConfigurations);
+
+      const actualResult = await sut.getACWConfigurations();
+
+      expect(moduleProxyMock.request).toHaveBeenCalledWith(
+        AgentRoutes.getACWConfigurations,
+        { channel: undefined },
+      );
+      expect(actualResult).toEqual(acwConfigurations);
     });
   });
 });

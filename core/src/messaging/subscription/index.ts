@@ -7,6 +7,8 @@ export type {
   SubscriptionHandlerData,
   SubscriptionHandlerId,
   SubscriptionHandlerIdMapping,
+  SubscriptionOptions,
+  SubscriptionOptionValue,
   SubscriptionTopic,
   SubscriptionTopicHandlerIdItem,
   SubscriptionTopicKey,

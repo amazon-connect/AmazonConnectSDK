@@ -43,6 +43,8 @@ export type {
   SubscriptionHandler,
   SubscriptionHandlerData,
   SubscriptionHandlerId,
+  SubscriptionOptions,
+  SubscriptionOptionValue,
   SubscriptionTopic,
   SubscriptionTopicKey,
   SubscriptionTopicParameter,
@@ -74,6 +76,7 @@ export type {
   ProxyInitializing,
   ProxyReady,
   ProxySubjectStatus,
+  ProxySubscribeParams,
 } from "./proxy";
 export { createModuleProxy, Proxy } from "./proxy";
 export type {

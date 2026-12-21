@@ -4,7 +4,10 @@ import { AppHostInitMessage } from "@amazon-connect/workspace-types";
 import { SetIframeOptions } from "../app";
 import { StateChangeResult } from "../types";
 import { HostStateManager } from "./host-state-manager";
-import { applyIFrameConfig, IFrameAttributeConfig } from "./iframe-config-utils";
+import {
+  applyIFrameConfig,
+  IFrameAttributeConfig,
+} from "./iframe-config-utils";
 import { isValidRegionalOriginPair } from "./is-valid-regional-origin-pair";
 import { linkConnection } from "./link-connection";
 import { isSupportedAppSource } from "./supported-app-sources";
@@ -91,7 +94,7 @@ export class IFrameRunner {
       void this.hostStateManager.updateState("loaded");
     };
     this._iframe.src = this.config.accessUrl;
-    
+
     // Apply iframe configuration using utility function
     applyIFrameConfig(iframe, this.config.iframeConfig, setIframeOptions);
   }
@@ -122,7 +125,9 @@ export class IFrameRunner {
 
           if (this.unexpectedPostMessageCount <= 5) {
             this.logger.warn("Unexpected PostMessage from iframe. No action", {
-              msg: evt.data,
+              origin: evt.origin,
+              type: evt.data.type,
+              source: evt.data.source,
               unexpectedPostMessageCount: this.unexpectedPostMessageCount,
             });
           }

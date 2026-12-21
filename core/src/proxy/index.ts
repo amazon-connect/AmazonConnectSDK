@@ -24,4 +24,5 @@ export type { ProxySubjectStatus } from "./proxy-subject-status";
 export type {
   AddChildChannelDirectParams,
   AddChildChannelPortParams,
+  ProxySubscribeParams,
 } from "./proxy-types";

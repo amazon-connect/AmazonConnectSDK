@@ -79,6 +79,7 @@ describe("createModuleProxy", () => {
           parameter: "1",
         },
         handler,
+        { options: undefined },
       );
     });
 
@@ -101,6 +102,28 @@ describe("createModuleProxy", () => {
           key: "foo",
         },
         handler,
+        { options: undefined },
+      );
+    });
+
+    test("should forward options when they are passed", () => {
+      const proxy = new TestProxy();
+      const subscribeSpy = jest.spyOn(proxy, "subscribe");
+      subscribeSpy.mockImplementation(() => {});
+      const sut = createModuleProxy(proxy, testNamespace);
+      const topic: ModuleSubscriptionTopic = { key: "foo" };
+      const handler = jest.fn();
+      const options = { replay: true };
+
+      sut.subscribe(topic, handler, options);
+
+      expect(subscribeSpy).toHaveBeenCalledWith(
+        {
+          namespace: testNamespace,
+          key: "foo",
+        },
+        handler,
+        { options },
       );
     });
   });

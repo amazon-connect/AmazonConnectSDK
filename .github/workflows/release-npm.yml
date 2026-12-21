@@ -1,0 +1,61 @@
+# Publishes the Amazon Connect SDK's tested tarballs to npm. The release rebuild writes this file into the
+# public tree: change it there, never on GitHub, so every change passes the same review as the release.
+name: release-npm
+
+on:
+  # The publish job creates the Release as a draft with GitHub's prerelease flag set, attaches the tested
+  # tarballs and their manifest, then publishes it: that fires "published" once, with every file there. Clearing
+  # the flag afterwards fires "released", not "published", so it starts nothing.
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  npm:
+    if: >-
+      github.event_name == 'release' &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      !contains(github.ref, '-')
+    runs-on: ubuntu-24.04
+    # Here, not on the workflow, so a run whose condition skips this job never takes the pending slot.
+    concurrency:
+      group: release-npm
+      cancel-in-progress: false
+    environment: npm-publish
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Only a plain x.y.z tag publishes: never a semver pre-release tag.
+      - name: Check the tag
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_EVENT_NAME}" == release ]] || exit 1
+          n='(0|[1-9][0-9]*)'
+          pattern="^refs/tags/v${n}\.${n}\.${n}$"
+          [[ "${GITHUB_REF}" =~ ${pattern} ]] || { echo "refusing tag ${GITHUB_REF}" >&2; exit 1; }
+      - name: Fetch the tagged commit
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git init -q tree
+          git -C tree fetch -q --depth 1 --no-tags "${GITHUB_SERVER_URL}/${REPOSITORY}.git" "${GITHUB_REF}"
+          test "$(git -C tree rev-parse 'FETCH_HEAD^{commit}')" = "${GITHUB_SHA}"
+          git -C tree checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - name: Check the npm CLI
+        run: test "$(npm --version)" = '11.21.3'
+      - name: Download the Release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir assets --pattern '*.tgz' --pattern manifest.json
+      # Checks every package's publish rights before it publishes any, then verifies and publishes.
+      - name: Verify and publish
+        run: node tree/.github/scripts/verify-and-publish.mjs assets

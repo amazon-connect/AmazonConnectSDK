@@ -294,7 +294,9 @@ describe("listenForInitialMessage", () => {
           expect(loggerMock.warn).toHaveBeenCalledWith(
             "Unexpected PostMessage from iframe. No action",
             {
-              msg: testEvent.data,
+              origin: testEvent.origin,
+              type: testEvent.data.type,
+              source: testEvent.data.source,
               unexpectedPostMessageCount: 1,
             },
           );
@@ -724,11 +726,42 @@ describe("supportedAppSources", () => {
       expect(loggerMock.warn).toHaveBeenCalledWith(
         "Unexpected PostMessage from iframe. No action",
         {
-          msg: testEvent.data,
+          origin: testEvent.origin,
+          type: testEvent.data.type,
+          source: testEvent.data.source,
           unexpectedPostMessageCount: 1,
         },
       );
     });
+
+    test("should log only the origin, type and source of an unsupported message", () => {
+      const data: Record<string, unknown> = {
+        type: "some-type",
+        source: "unsupported-source",
+        nested: { field: "value" },
+        text: "value",
+        link: "https://example.com/path?foo=bar",
+      };
+      const testEvent = {
+        data,
+        source: contentWindow,
+        origin: new URL(accessUrl).origin,
+      } as MessageEventWithType;
+
+      handler(testEvent);
+
+      expect(loggerMock.warn).toHaveBeenCalledTimes(1);
+      expect(loggerMock.warn.mock.calls[0]).toStrictEqual([
+        "Unexpected PostMessage from iframe. No action",
+        {
+          origin: testEvent.origin,
+          type: "some-type",
+          source: "unsupported-source",
+          unexpectedPostMessageCount: 1,
+        },
+      ]);
+    });
+
     test("should log warnings for the first 5 unsupported app source messages", () => {
       const testEvent = {
         data: { type: "some-type", source: "unsupported-source" },
@@ -745,7 +778,9 @@ describe("supportedAppSources", () => {
         expect(loggerMock.warn).toHaveBeenCalledWith(
           "Unexpected PostMessage from iframe. No action",
           {
-            msg: testEvent.data,
+            origin: testEvent.origin,
+            type: testEvent.data.type,
+            source: testEvent.data.source,
             unexpectedPostMessageCount: i,
           },
         );
@@ -803,7 +838,9 @@ describe("supportedAppSources", () => {
         expect(loggerMock.warn).toHaveBeenCalledWith(
           "Unexpected PostMessage from iframe. No action",
           {
-            msg: testEvent.data,
+            origin: testEvent.origin,
+            type: testEvent.data.type,
+            source: testEvent.data.source,
             unexpectedPostMessageCount: i,
           },
         );

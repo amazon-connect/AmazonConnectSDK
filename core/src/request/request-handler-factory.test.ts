@@ -349,3 +349,290 @@ describe("when the timeout is overridden", () => {
     },
   );
 });
+
+describe("when the timer runs late because the page was paused", () => {
+  const expectedError = {
+    errorKey: "clientTimeout",
+    reason: "test",
+  } as ReturnType<typeof formatClientTimeoutError>;
+  // Mirror PAUSED_PAGE_SLACK_MS and PAUSED_PAGE_GRACE_MS, which the factory keeps to itself
+  const slackMs = 2 * 1000;
+  const graceMs = 5 * 1000;
+  const pauseMs = 5 * 60 * 1000;
+  const successMessage: ResponseMessage & ConnectResponseSuccess = {
+    type: "response",
+    isError: false,
+    requestId: "abc-123",
+    namespace: "test-namespace",
+    data: { foo: 1 },
+  };
+
+  let control: RequestControl;
+  let onStartPaused: jest.Mock<void, [RequestControl]>;
+  let onTimeoutPaused: jest.Mock<
+    void,
+    [{ timeoutMs: number; request: RequestMessage }]
+  >;
+  let onPausedPage: jest.Mock<
+    void,
+    [
+      {
+        timeoutMs: number;
+        lateMs: number;
+        graceMs: number;
+        request: RequestMessage;
+      },
+    ]
+  >;
+
+  const start = () => {
+    const promise = createRequestHandler<TestResponseData>(
+      requestMessage,
+      onStartPaused,
+      onTimeoutPaused,
+      onPausedPage,
+    );
+    // Observed here so a timeout a test did not expect fails that test's own
+    // assertions instead of surfacing as an unhandled rejection
+    void promise.catch(() => undefined);
+
+    control = onStartPaused.mock.calls[0][0];
+
+    return promise;
+  };
+
+  // Moves the clock the way a paused page does: time passes while no timer
+  // can run, so a pending timer still fires only after its own remaining wait
+  const pauseFor = (ms: number) => jest.setSystemTime(Date.now() + ms);
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    jest.useFakeTimers();
+
+    onStartPaused = jest.fn<void, [RequestControl]>();
+    onTimeoutPaused = jest.fn<
+      void,
+      [{ timeoutMs: number; request: RequestMessage }]
+    >();
+    onPausedPage = jest.fn<
+      void,
+      [
+        {
+          timeoutMs: number;
+          lateMs: number;
+          graceMs: number;
+          request: RequestMessage;
+        },
+      ]
+    >();
+
+    mocked(formatClientTimeoutError).mockReturnValue(expectedError);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test("should hold the request open and resolve with the answer that was queued behind the timer", async () => {
+    const promise = start();
+
+    pauseFor(pauseMs);
+    jest.advanceTimersByTime(defaultTimeoutMs);
+
+    expect(onTimeoutPaused).not.toHaveBeenCalled();
+    expect(formatClientTimeoutError).not.toHaveBeenCalled();
+    expect(onPausedPage).toHaveBeenCalledTimes(1);
+    expect(onPausedPage).toHaveBeenCalledWith({
+      timeoutMs: defaultTimeoutMs,
+      lateMs: pauseMs,
+      graceMs,
+      request: requestMessage,
+    });
+
+    control.handleResponse(successMessage);
+
+    await expect(promise).resolves.toEqual({ foo: 1 });
+
+    jest.advanceTimersByTime(graceMs);
+    expect(onTimeoutPaused).not.toHaveBeenCalled();
+  });
+
+  test("should reject with the subject's error when that is the queued answer", async () => {
+    const errorMessage: ResponseMessage & ConnectResponseError = {
+      type: "response",
+      isError: true,
+      requestId: "abc-123",
+      namespace: "test-namespace",
+      errorKey: "test-error",
+      reason: "testing the error",
+      details: { command: "test", requestData: requestMessage.data },
+    };
+    const promise = start();
+
+    pauseFor(pauseMs);
+    jest.advanceTimersByTime(defaultTimeoutMs);
+    control.handleResponse(errorMessage);
+
+    await expect(promise).rejects.toBeInstanceOf(ConnectError);
+    expect(ConnectError).toHaveBeenCalledWith(errorMessage);
+    expect(onTimeoutPaused).not.toHaveBeenCalled();
+  });
+
+  test("should time out with the original duration once the grace runs out unanswered", async () => {
+    const promise = start();
+
+    pauseFor(pauseMs);
+    jest.advanceTimersByTime(defaultTimeoutMs);
+    jest.advanceTimersByTime(graceMs - 1);
+
+    expect(onTimeoutPaused).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(1);
+
+    await expect(promise).rejects.toEqual(expectedError);
+    expect(onTimeoutPaused).toHaveBeenCalledWith({
+      timeoutMs: defaultTimeoutMs,
+      request: requestMessage,
+    });
+    expect(formatClientTimeoutError).toHaveBeenCalledWith(
+      requestMessage,
+      defaultTimeoutMs,
+    );
+  });
+
+  test("should ignore an answer that arrives after the grace ran out", async () => {
+    const promise = start();
+
+    pauseFor(pauseMs);
+    jest.advanceTimersByTime(defaultTimeoutMs + graceMs);
+    control.handleResponse(successMessage);
+
+    await expect(promise).rejects.toEqual(expectedError);
+  });
+
+  test("should grant the grace once per wait even when the page pauses again during it", async () => {
+    const promise = start();
+
+    pauseFor(pauseMs);
+    jest.advanceTimersByTime(defaultTimeoutMs);
+    pauseFor(pauseMs);
+    jest.advanceTimersByTime(graceMs);
+
+    await expect(promise).rejects.toEqual(expectedError);
+    expect(onPausedPage).toHaveBeenCalledTimes(1);
+    expect(onTimeoutPaused).toHaveBeenCalledTimes(1);
+  });
+
+  test("should time out as usual when the timer ran less than the slack late", async () => {
+    const promise = start();
+
+    pauseFor(slackMs - 1);
+    jest.advanceTimersByTime(defaultTimeoutMs);
+
+    await expect(promise).rejects.toEqual(expectedError);
+    expect(onPausedPage).not.toHaveBeenCalled();
+    expect(onTimeoutPaused).toHaveBeenCalledWith({
+      timeoutMs: defaultTimeoutMs,
+      request: requestMessage,
+    });
+  });
+
+  test("should grant the grace from exactly the slack", async () => {
+    const promise = start();
+
+    pauseFor(slackMs);
+    jest.advanceTimersByTime(defaultTimeoutMs);
+
+    expect(onTimeoutPaused).not.toHaveBeenCalled();
+    expect(onPausedPage).toHaveBeenCalledWith({
+      timeoutMs: defaultTimeoutMs,
+      lateMs: slackMs,
+      graceMs,
+      request: requestMessage,
+    });
+
+    control.handleResponse(successMessage);
+
+    await expect(promise).resolves.toEqual({ foo: 1 });
+  });
+
+  test("should measure lateness against the overridden wait", async () => {
+    const overrideTimeoutMs = 60 * 1000;
+    const promise = start();
+
+    jest.advanceTimersByTime(2 * 1000);
+    control.overrideTimeout(overrideTimeoutMs);
+    pauseFor(pauseMs);
+    jest.advanceTimersByTime(overrideTimeoutMs);
+
+    expect(onTimeoutPaused).not.toHaveBeenCalled();
+    expect(onPausedPage).toHaveBeenCalledWith({
+      timeoutMs: overrideTimeoutMs,
+      lateMs: pauseMs,
+      graceMs,
+      request: requestMessage,
+    });
+
+    control.handleResponse(successMessage);
+
+    await expect(promise).resolves.toEqual({ foo: 1 });
+  });
+
+  test("should let an override that arrives during the grace replace the grace", async () => {
+    const overrideTimeoutMs = 10 * 1000;
+    const promise = start();
+
+    pauseFor(pauseMs);
+    jest.advanceTimersByTime(defaultTimeoutMs);
+    control.overrideTimeout(overrideTimeoutMs);
+    jest.advanceTimersByTime(graceMs);
+
+    expect(onTimeoutPaused).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(overrideTimeoutMs - graceMs);
+
+    await expect(promise).rejects.toEqual(expectedError);
+    expect(onTimeoutPaused).toHaveBeenCalledWith({
+      timeoutMs: overrideTimeoutMs,
+      request: requestMessage,
+    });
+  });
+
+  test("should still time out after the grace when onPausedPage throws", async () => {
+    onPausedPage.mockImplementation(() => {
+      throw new Error("reporter failed");
+    });
+    const promise = start();
+
+    pauseFor(pauseMs);
+    expect(() => jest.advanceTimersByTime(defaultTimeoutMs)).toThrow(
+      "reporter failed",
+    );
+    jest.advanceTimersByTime(graceMs);
+
+    await expect(promise).rejects.toEqual(expectedError);
+    expect(onTimeoutPaused).toHaveBeenCalledWith({
+      timeoutMs: defaultTimeoutMs,
+      request: requestMessage,
+    });
+  });
+
+  test("should grant the grace when the caller passes no onPausedPage", async () => {
+    const promise = createRequestHandler<TestResponseData>(
+      requestMessage,
+      onStartPaused,
+      onTimeoutPaused,
+    );
+    void promise.catch(() => undefined);
+    control = onStartPaused.mock.calls[0][0];
+
+    pauseFor(pauseMs);
+    jest.advanceTimersByTime(defaultTimeoutMs);
+
+    expect(onTimeoutPaused).not.toHaveBeenCalled();
+
+    control.handleResponse(successMessage);
+
+    await expect(promise).resolves.toEqual({ foo: 1 });
+  });
+});

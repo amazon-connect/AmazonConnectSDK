@@ -1,6 +1,6 @@
 {
   "name": "@amazon-connect/extensibility",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "description": "Generic extensibility framework and interceptor API of the Amazon Connect SDK",
   "publishConfig": {
     "access": "public"
@@ -19,7 +19,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "ssh://git.amazon.com/pkg/AmazonConnectSDK"
+    "url": "https://github.com/amazon-connect/AmazonConnectSDK.git"
   },
   "main": "lib/index.js",
   "module": "lib-esm/index.js",
@@ -29,6 +29,6 @@
     "lib-esm/**/*"
   ],
   "dependencies": {
-    "@amazon-connect/core": "1.0.15"
+    "@amazon-connect/core": "1.0.16"
   }
 }

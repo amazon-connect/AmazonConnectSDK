@@ -6,6 +6,7 @@ import {
   RequestMessage,
   RequestTimeoutOverrideMessage,
   ResponseMessage,
+  sanitizeDownstreamMessage,
 } from "../messaging";
 import { ConnectMetricRecorder, MetricProvider } from "../metric";
 import {
@@ -16,6 +17,7 @@ import { RequestManager } from "./request-manager";
 import { RequestTimeoutOverrideError } from "./request-timeout-override-error";
 
 jest.mock("../logging/connect-logger");
+jest.mock("../messaging/downstream-message-sanitizer");
 jest.mock("../metric/connect-metric-recorder");
 jest.mock("./request-handler-factory");
 
@@ -78,20 +80,30 @@ describe("for a successful request and response flow", () => {
 
     expect(control.handleResponse).toHaveBeenCalledWith(responseMsg);
     expect(logger.error).not.toHaveBeenCalled();
+    expect(sanitizeDownstreamMessage).not.toHaveBeenCalled();
   });
 
   test("should not invoke handler again when a second response arrives", () => {
-    const responseMsg = {
+    const responseMsg: ResponseMessage = {
       type: "response",
       requestId,
-    } as ResponseMessage;
+      namespace: "test-namespace",
+      isError: false,
+      data: { state: "connected" },
+    };
+
+    const sanitizedMessage = { value: "sanitized" };
+    mocked(sanitizeDownstreamMessage).mockReturnValueOnce(sanitizedMessage);
 
     sut.processResponse(responseMsg);
 
     expect(control.handleResponse).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalled();
-    const logDetails = logger.error.mock.calls[0][1];
-    expect(logDetails!.message).toEqual(responseMsg);
+    expect(sanitizeDownstreamMessage).toHaveBeenCalledWith(responseMsg);
+    expect(logger.error).toHaveBeenCalledWith(
+      "Returned a response message with no handler",
+      { message: sanitizedMessage },
+    );
   });
 });
 
@@ -101,15 +113,24 @@ describe("for a response with an unknown request id", () => {
   test("should log an error", () => {
     const sut = new RequestManager(logProvider);
     const logger = LoggerMock.mock.instances[0];
-    const responseMsg = {
+    const responseMsg: ResponseMessage = {
       type: "response",
       requestId,
-    } as ResponseMessage;
+      namespace: "test-namespace",
+      isError: false,
+      data: { state: "connected" },
+    };
+
+    const sanitizedMessage = { value: "sanitized" };
+    mocked(sanitizeDownstreamMessage).mockReturnValueOnce(sanitizedMessage);
 
     sut.processResponse(responseMsg);
     expect(logger.error).toHaveBeenCalled();
-    const logDetails = logger.error.mock.calls[0][1];
-    expect(logDetails!.message).toEqual(responseMsg);
+    expect(sanitizeDownstreamMessage).toHaveBeenCalledWith(responseMsg);
+    expect(logger.error).toHaveBeenCalledWith(
+      "Returned a response message with no handler",
+      { message: sanitizedMessage },
+    );
   });
 });
 
@@ -163,6 +184,85 @@ describe("when a request times out on the client", () => {
   });
 
   test("should not invoke handler after the timeout", () => {
+    const responseMsg: ResponseMessage = {
+      type: "response",
+      requestId,
+      namespace: "test-namespace",
+      isError: false,
+      data: { state: "connected" },
+    };
+
+    const sanitizedMessage = { value: "sanitized" };
+    mocked(sanitizeDownstreamMessage).mockReturnValueOnce(sanitizedMessage);
+
+    sut.processResponse(responseMsg);
+
+    expect(control.handleResponse).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledTimes(1);
+    expect(sanitizeDownstreamMessage).toHaveBeenCalledWith(responseMsg);
+    expect(logger.error).toHaveBeenCalledWith(
+      "Returned a response message with no handler",
+      { message: sanitizedMessage },
+    );
+  });
+});
+
+describe("for a request whose timer ran late on a paused page", () => {
+  let control: RequestControl;
+  let pausedPageAction: (details: {
+    timeoutMs: number;
+    lateMs: number;
+    graceMs: number;
+    request: RequestMessage;
+  }) => void;
+  const requestMsg = {
+    type: "request",
+    requestId,
+    namespace: "test-namespace",
+    command: "test-command",
+  } as RequestMessage;
+
+  beforeAll(() => {
+    jest.resetAllMocks();
+    sut = new RequestManager(logProvider);
+    control = createControl();
+    logger = LoggerMock.mock.instances[0];
+
+    mocked(createRequestHandler).mockReturnValueOnce(Promise.resolve());
+
+    void sut.processRequest(requestMsg);
+
+    const [_requestSentToHandler, onStart, _onTimeout, onPausedPage] =
+      mocked(createRequestHandler).mock.calls[0];
+    onStart(control);
+    pausedPageAction = onPausedPage!;
+  });
+
+  test("should warn on the console and keep the request", () => {
+    const details = {
+      request: requestMsg,
+      timeoutMs: 30000,
+      lateMs: 125000,
+      graceMs: 5000,
+    };
+
+    pausedPageAction(details);
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.error).not.toHaveBeenCalled();
+    const [, logDetails, logOptions] = logger.warn.mock.calls[0];
+    expect(logDetails).toEqual({
+      requestId,
+      namespace: requestMsg.namespace,
+      command: requestMsg.command,
+      timeoutMs: details.timeoutMs,
+      lateMs: details.lateMs,
+      graceMs: details.graceMs,
+    });
+    expect(logOptions).toEqual({ duplicateMessageToConsole: true });
+  });
+
+  test("should still hand the answer to the handler", () => {
     const responseMsg = {
       type: "response",
       requestId,
@@ -170,10 +270,9 @@ describe("when a request times out on the client", () => {
 
     sut.processResponse(responseMsg);
 
-    expect(control.handleResponse).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalledTimes(1);
-    const logDetails = logger.error.mock.calls[0][1];
-    expect(logDetails!.message).toEqual(responseMsg);
+    expect(control.handleResponse).toHaveBeenCalledWith(responseMsg);
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(sanitizeDownstreamMessage).not.toHaveBeenCalled();
   });
 });
 
